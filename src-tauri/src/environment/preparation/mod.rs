@@ -49,9 +49,10 @@ fn matches_template(policy: &Value, public_internet: bool, expected: &[String]) 
     let spec = &policy["spec"];
     let default = if public_internet { "allow" } else { "deny" };
     if spec["egress"]["default"] != default
-        || spec
-            .get("routes")
-            .is_some_and(|routes| !routes.as_array().is_some_and(Vec::is_empty))
+        || ["routes", "mcp"].into_iter().any(|field| {
+            spec.get(field)
+                .is_some_and(|entries| !entries.as_array().is_some_and(Vec::is_empty))
+        })
     {
         return false;
     }
@@ -455,6 +456,13 @@ mod tests {
         let brig = brig.for_project(&project, &root.join("profiles")).unwrap();
         let stale_policy = "previous-project-policy";
         let stale_file = root.join("policies").join(format!("{stale_policy}.yaml"));
+        let flat_document = "name: previous-project-policy\negress:\n  default: deny\n";
+        fs::write(&stale_file, flat_document).unwrap();
+        assert_eq!(
+            brig.policy(stale_policy).unwrap_err(),
+            "A Brig policy uses the retired flat format. Use a Policy document with metadata and spec."
+        );
+        assert_eq!(fs::read_to_string(&stale_file).unwrap(), flat_document);
         let stale_document = serde_json::json!({
             "apiVersion": "brig.sh/v1alpha1",
             "kind": "Policy",

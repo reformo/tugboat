@@ -78,7 +78,7 @@ const options = { cwd: source, env: environment, stdio: 'inherit' };
 if (test) {
   fs.copyFileSync(path.join(root, 'tests/native/hull_network_activity_test.go'), path.join(source, 'internal/netgw/desktop_network_activity_test.go'));
   execFileSync(go, ['test', '-mod=readonly', './internal/netgw', '-run', '^TestDesktopNetworkActivity', '-count=1'], options);
-  execFileSync(go, ['test', '-mod=readonly', './cmd/hull', '-run', 'Test(Desktop|ParseShares|SplitShare)', '-count=1', '-v'], options);
+  execFileSync(go, ['test', '-mod=readonly', './cmd/hull', '-run', 'Test(Desktop|ParseShares|SplitShare|GatewayTeardown|ConcurrentClaims|SocketClaim|ClaimedListener)', '-count=1', '-v'], options);
   process.exit(0);
 }
 if (!cached) {

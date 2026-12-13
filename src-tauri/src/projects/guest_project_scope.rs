@@ -23,7 +23,7 @@ impl Project {
     pub(crate) fn guest_project_scope(&self, current: &Path) -> GuestProjectScope {
         GuestProjectScope {
             current: current.into(),
-            // Brig v0.5.2 mounts the project at /work/<host folder name>.
+            // Brig mounts the project at /work/<host folder name>.
             previous: self
                 .previous_guest_project_names
                 .iter()

@@ -1,3 +1,9 @@
+diff --git a/go.mod b/go.mod
+index 7c0261a..e1e2c67 100644
+--- a/go.mod
++++ b/go.mod
+@@ -8,0 +9 @@ require (
++	github.com/cilium/ebpf v0.22.0
 diff --git a/cmd/hull/gateway.go b/cmd/hull/gateway.go
 index 2572113..6360e2d 100644
 --- a/cmd/hull/gateway.go
@@ -37,7 +43,7 @@ index 2572113..6360e2d 100644
 +	if err != nil {
 +		return err
 +	}
-+	defer func() { _ = l.Close(); _ = os.Remove(sockPath) }()
++	defer func() { _ = l.Close() }()
 +	activity, err := netgw.OpenActivity(activityDirectory)
 +	if err != nil {
 +		log.Warn("network activity recording is unavailable")
@@ -58,10 +64,16 @@ index 2572113..6360e2d 100644
 -	if err != nil {
 -		return err
 -	}
--	defer func() { _ = l.Close(); _ = os.Remove(sockPath) }()
+-	defer func() { _ = l.Close() }()
  	log.Infof("network-gateway on %s (subnet %s, gw %s, %d forwards, %d diverts, %s)", sockPath, subnet, gatewayIP, len(forwards), len(diverts), policy.Summary())
  
  	// Probe API: the gateway is the only process that can dial into the
+diff --git a/cmd/hull/gateway_socket_race_test.go b/cmd/hull/gateway_socket_race_test.go
+--- a/cmd/hull/gateway_socket_race_test.go
++++ b/cmd/hull/gateway_socket_race_test.go
+@@ -161 +161 @@
+-		done <- runGateway(ctx, sock, api, qemu, "10.87.0.0/24", "10.87.0.1", nil, nil, nil, 0, nil, nil)
++		done <- runGateway(ctx, sock, api, qemu, "10.87.0.0/24", "10.87.0.1", nil, nil, nil, 0, nil, nil, "")
 diff --git a/internal/netgw/divert.go b/internal/netgw/divert.go
 index 3d3feb6..acd0dd4 100644
 --- a/internal/netgw/divert.go

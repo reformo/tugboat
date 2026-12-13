@@ -72,7 +72,7 @@ impl Fixture {
         .unwrap();
         let sandbox = format!("brig-{}-{}", fixture.project.profile, fixture.project.label);
         let recorded: Value = serde_json::from_str(include_str!(
-            "../../../../tests/fixtures/brig/v0.5.2/ready.json"
+            "../../../../tests/fixtures/brig/v0.7.1/ready.json"
         ))
         .unwrap();
         let mut plan: Value = serde_json::from_str(recorded["stdout"].as_str().unwrap()).unwrap();

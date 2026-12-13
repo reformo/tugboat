@@ -57,6 +57,35 @@ fn overlaps(left: &Path, right: &Path) -> bool {
     left.starts_with(right) || right.starts_with(left)
 }
 
+pub(crate) fn require_unshared(brig: &Brig, project: &Project, home: &Path) -> Result<(), String> {
+    for (reference, mounts) in sessions(&brig.state_directory()?.join("sessions.json"))? {
+        if let Some(project_path) = mounts.project {
+            reject_overlap(home, &project_path)?;
+        }
+        if let Some(session_home) = mounts.home {
+            if reference != project.reference() || session_home != home {
+                reject_overlap(home, &session_home)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn reject_overlap(home: &Path, share: &Path) -> Result<(), String> {
+    if !share.is_absolute() || share.components().any(|component| component == std::path::Component::ParentDir) {
+        return Err("A Brig session has an unverified share.".into());
+    }
+    let resolved = match fs::canonicalize(share) {
+        Ok(path) => path,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => share.to_owned(),
+        Err(_) => return Err("A Brig session share could not be verified.".into()),
+    };
+    if overlaps(home, share) || overlaps(home, &resolved) {
+        return Err("Another Brig session can access this guest home.".into());
+    }
+    Ok(())
+}
+
 fn sessions(index: &Path) -> Result<HashMap<String, SessionMounts>, String> {
     const MAX_BYTES: u64 = 1024 * 1024;
     let file = match OpenOptions::new()

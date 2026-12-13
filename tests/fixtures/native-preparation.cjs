@@ -33,7 +33,7 @@ childProcess.execFileSync = (binary, argumentsList) => {
   if (binary === process.execPath) write(path.join(process.cwd(), '.build/hull-compat/go/bin/go'), 'fixture Go');
   if (argumentsList[0] === 'test' && process.env.TUGBOAT_FAIL_NATIVE_TEST === 'true') throw new Error('synthetic Go test failure');
   if (argumentsList[0] === 'build') write(argumentsList[argumentsList.indexOf('-o') + 1], 'fixture executable');
-  if (argumentsList[0] === '--json') return JSON.stringify({ data: { version: 'v0.1.0', commit: 'fixture-commit', modified: true } });
+  if (argumentsList[0] === '--json') return JSON.stringify({ data: { version: 'v0.1.0', commit: 'fixture-commit', modified: true, edition: 'community' } });
   if (binary === '/usr/bin/lipo') return 'arm64\n';
   if (binary === '/usr/bin/vtool') return 'minos 15.0\n';
   if (binary === '/usr/bin/otool') return 'fixture:\n\t/usr/lib/libSystem.B.dylib (fixture)\n';

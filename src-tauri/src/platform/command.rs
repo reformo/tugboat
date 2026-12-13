@@ -1,6 +1,8 @@
 use serde::Serialize;
 use std::collections::BTreeMap;
+use std::fs::File;
 use std::io::Read;
+use std::os::fd::AsRawFd;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -180,6 +182,29 @@ pub fn run_with_input(
     cancellation: &AtomicBool,
     input: Option<Vec<u8>>,
 ) -> Result<CommandOutput, String> {
+    run_child(executable, arguments, directory, environment, timeout, cancellation, input, None)
+}
+
+pub(crate) fn run_with_store_lease(
+    executable: &Path,
+    arguments: &[String],
+    environment: &BTreeMap<String, String>,
+    timeout: Duration,
+    lease: &File,
+) -> Result<CommandOutput, String> {
+    run_child(executable, arguments, None, environment, timeout, &AtomicBool::new(false), None, Some(lease))
+}
+
+fn run_child(
+    executable: &Path,
+    arguments: &[String],
+    directory: Option<&Path>,
+    environment: &BTreeMap<String, String>,
+    timeout: Duration,
+    cancellation: &AtomicBool,
+    input: Option<Vec<u8>>,
+    store_lease: Option<&File>,
+) -> Result<CommandOutput, String> {
     let _running = Running::enter()?;
     if cancellation.load(Ordering::SeqCst) {
         return Ok(CommandOutput {
@@ -206,6 +231,19 @@ pub fn run_with_input(
         .process_group(0);
     if let Some(directory) = directory {
         command.current_dir(directory);
+    }
+    if let Some(lease) = store_lease {
+        let descriptor = lease.as_raw_fd();
+        command.env("TUGBOAT_HULL_LEASE_FD", descriptor.to_string());
+        // Only this child inherits the already-locked directory descriptor.
+        unsafe {
+            command.pre_exec(move || {
+                if libc::fcntl(descriptor, libc::F_SETFD, 0) == -1 {
+                    return Err(io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
     }
     let mut child = command.spawn().map_err(|error| error.to_string())?;
     let input_writer = input.map(|bytes| {

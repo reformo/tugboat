@@ -1,7 +1,7 @@
 # Disposable Phase 1 profile. The Linux ARM64 Claude base has a Brig signature.
 name: tugboat-project-proof
 desc: Disposable shared Tugboat project guest
-# Brig 0.5.2 accepts a session policy only on an agent profile.
+# Brig accepts a session policy only on an agent profile.
 kind: agent
 binary: bash
 image: ghcr.io/brig-sh/claude-code-stock@sha256:f4a80cbac021d6c8cdbad51d3b52f66a2a6e2f0ede2c1144aa73453fae60430a

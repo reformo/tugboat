@@ -17,6 +17,7 @@ import (
 type updater struct {
 	legacy                                map[string]string
 	agent, cache, brig, cosign, ref, boot string
+	environment                           string
 	home                                  *os.Root
 	probes                                [][]string
 }
@@ -69,7 +70,7 @@ func (u updater) compatible(name, version string) error {
 	}
 	return nil
 }
-func (u updater) update(s *status) error {
+func (u updater) update(s *status, historyFile string, history *installationHistory) error {
 	version, err := discover(u.agent)
 	if err != nil {
 		return err
@@ -104,11 +105,13 @@ func (u updater) update(s *status) error {
 	if err = u.checkBoot(); err != nil {
 		return err
 	}
-	if err = u.activate(name); err != nil {
+	// Once activation can change the link, preserve the staged directory for
+	// journal recovery even if publishing the final record fails.
+	activated = true
+	if err = u.activateVerified(historyFile, history, name, version, files, false); err != nil {
 		return err
 	}
 	s.Active = version
-	activated = true
 	s.Result = "Installed"
 	return nil
 }
@@ -122,16 +125,31 @@ func (u updater) execute(mode, file string) (status, error) {
 		if err = u.checkBoot(); err != nil {
 			return status{}, err
 		}
+		historyFile := file + ".installations"
+		history, err := u.readHistory(historyFile)
+		if err != nil {
+			return status{}, err
+		}
+		if history.Pending != nil {
+			if err := u.reconcileActivation(&history); err != nil {
+				return status{}, err
+			}
+			if err := saveHistory(historyFile, history); err != nil {
+				return status{}, err
+			}
+		}
 		var prior status
 		if b, err := os.ReadFile(file); err == nil && json.Unmarshal(b, &prior) == nil && prior.Boot == u.boot {
 			return prior, nil
 		}
 		if _, err := u.home.Lstat(u.link()); errors.Is(err, os.ErrNotExist) && len(u.legacy) > 0 {
 			// A missing or damaged legacy installation can still receive a fresh release.
-			_ = u.adoptLegacy()
+			if err := u.adoptLegacy(historyFile, &history); err != nil && history.Pending != nil {
+				return status{}, err
+			}
 		}
 		s := status{Boot: u.boot}
-		if err := u.update(&s); err != nil {
+		if err := u.update(&s, historyFile, &history); err != nil {
 			s.Result = err.Error()
 			if version, name, err := u.active(); err == nil && u.compatible(name, version) == nil {
 				s.Active = version
@@ -153,8 +171,14 @@ func (u updater) execute(mode, file string) (status, error) {
 	}
 	return s, u.verify(name, version)
 }
+
+var environmentID = regexp.MustCompile(`^[a-f0-9]{32}$`)
+
 func run(args []string) error {
-	if len(args) != 10 || (args[0] != "verify" && args[0] != "update") || (args[1] != "codex" && args[1] != "claude") {
+	if len(args) > 0 && (args[0] == "storage-review" || args[0] == "storage-apply") {
+		return runInstallationStorage(args)
+	}
+	if len(args) != 11 || (args[0] != "verify" && args[0] != "update") || (args[1] != "codex" && args[1] != "claude") || !environmentID.MatchString(args[10]) {
 		return errors.New("Invalid agent update operation.")
 	}
 	if !regexp.MustCompile(`^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$`).MatchString(args[7]) {
@@ -170,7 +194,7 @@ func run(args []string) error {
 		return err
 	}
 	defer home.Close()
-	u := updater{agent: args[1], cache: args[2], home: home, brig: args[4], cosign: args[5], ref: args[6], boot: args[7]}
+	u := updater{agent: args[1], cache: args[2], home: home, brig: args[4], cosign: args[5], ref: args[6], boot: args[7], environment: args[10]}
 	if json.Unmarshal([]byte(args[9]), &u.legacy) != nil {
 		return errors.New("Invalid migration evidence.")
 	}

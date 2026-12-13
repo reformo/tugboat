@@ -5,7 +5,8 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 
-const directory = process.env.BRIG_FIXTURES ?? fileURLToPath(new URL('../fixtures/brig/v0.5.2/', import.meta.url));
+const { brig } = JSON.parse(fs.readFileSync(new URL('../../config/development-versions.json', import.meta.url)));
+const directory = process.env.BRIG_FIXTURES ?? fileURLToPath(new URL(`../../${brig.fixtureDirectory}`, import.meta.url));
 const read = name => JSON.parse(fs.readFileSync(path.join(directory, name + '.json'), 'utf8'));
 const hosts = ['api.anthropic.com', 'api.openai.com', 'auth.openai.com', 'chatgpt.com', 'claude.ai', 'platform.claude.com'];
 const image = 'ghcr.io/brig-sh/claude-code-stock@sha256:f5b733fbce5aaf38edcdcfe7021993e65625c0f064334a96089e9f1fb5e8d0ce';
@@ -23,6 +24,7 @@ function inspect(result) {
   assert.equal(plan.runtime.available, true);
   assert.equal(plan.runtime.kind, 'hull');
   assert.equal(plan.runtime.backend, 'hvi');
+  assert.match(plan.isolation, /rootfs overlay-block\)/);
   assert.equal(plan.profile, 'tugboat-project');
   assert.equal(plan.session, 'bd01-fixture');
   assert.deepEqual(plan.project, { host: '/fixture/örnek proje', guest: '/work/örnek proje', mode: 'read-write' });
@@ -47,6 +49,9 @@ test('version envelope records the captured Brig build', () => {
   assert.equal(envelope.apiVersion, manifest.apiVersion);
   assert.equal(envelope.data.version, manifest.brigVersion);
   assert.equal(envelope.data.commit, manifest.brigCommit);
+  assert.equal(manifest.brigVersion, brig.version);
+  assert.equal(manifest.brigCommit, brig.commit);
+  assert.equal(envelope.data.edition, 'community');
   assert.equal(envelope.data.arch, 'arm64');
 });
 

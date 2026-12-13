@@ -2,9 +2,13 @@ use super::*;
 use serde_json::json;
 
 fn request(model: Option<&str>, metadata: Value) -> RequestUsage {
+    request_at(model, metadata, "2026-11-13T00:00:00Z")
+}
+
+fn request_at(model: Option<&str>, metadata: Value, at: &str) -> RequestUsage {
     let mut request = super::super::request(
         "anthropic:msg_test".into(),
-        "2026-11-13T00:00:00Z".into(),
+        at.into(),
         model.map(str::to_owned),
         None,
         Tokens {
@@ -239,6 +243,29 @@ fn nullable_sdk_metadata_remains_explicitly_assumed() {
         .assumptions
         .iter()
         .any(|assumption| assumption == "Standard speed assumed."));
+}
+
+#[test]
+fn november_retirements_preserve_historical_prices_and_standard_opus() {
+    let fast = json!({"speed":"fast"});
+    let mut saved = request(Some("claude-opus-4-8"), fast.clone());
+    close(saved.cost_usd, 0.00179);
+    saved.rates.as_mut().unwrap().date = "2026-11-17".into();
+    refresh(&mut saved);
+    close(saved.cost_usd, 0.00179);
+    assert_eq!(saved.rates.unwrap().date, "2026-11-17");
+    for at in [
+        "2026-11-29T19:00:00-05:00",
+        "2026-12-12T00:00:00Z",
+        "unknown",
+    ] {
+        let opus = Some("claude-opus-4-8");
+        assert!(request_at(opus, fast.clone(), at).cost_usd.is_none());
+        close(request_at(opus, json!({}), at).cost_usd, 0.000895);
+        for model in ["claude-sonnet-4-5", "claude-sonnet-4-5-20250929"] {
+            assert!(request_at(Some(model), json!({}), at).cost_usd.is_none());
+        }
+    }
 }
 
 #[test]

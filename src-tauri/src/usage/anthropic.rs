@@ -6,7 +6,7 @@ mod metadata;
 #[cfg(test)]
 mod tests;
 
-pub const PRICING_DATE: &str = "2026-11-17";
+pub const PRICING_DATE: &str = "2026-12-12";
 pub const PRICING_SOURCE: &str = "https://platform.claude.com/docs/en/about-claude/pricing";
 pub use metadata::{merge, parse, Metadata};
 
@@ -57,7 +57,19 @@ fn model_rates(model: &str, input: u64) -> Option<(f64, f64, f64)> {
     })
 }
 
-fn catalogue(model: &str, input: u64) -> Option<RateSnapshot> {
+// Anthropic published a removal date without a time. Use the UTC request date.
+fn before_november_retirements(at: &str) -> bool {
+    chrono::DateTime::parse_from_rfc3339(at).is_ok_and(|time| {
+        time.naive_utc().date() < chrono::NaiveDate::from_ymd_opt(2026, 11, 30).unwrap()
+    })
+}
+
+fn catalogue(model: &str, input: u64, at: &str) -> Option<RateSnapshot> {
+    if matches!(model, "claude-sonnet-4-5" | "claude-sonnet-4-5-20250929")
+        && !before_november_retirements(at)
+    {
+        return None;
+    }
     let (ordinary, cached, output) = model_rates(model, input)?;
     let legacy = matches!(
         model,
@@ -86,15 +98,13 @@ fn catalogue(model: &str, input: u64) -> Option<RateSnapshot> {
             speed: "standard".into(),
             inference_geo: "global".into(),
             multiplier: 1.0,
-            fast_multiplier: matches!(
-                model,
-                "claude-fable-5-2"
-                    | "claude-mythos-5-2"
-                    | "claude-opus-5-5"
-                    | "claude-opus-5"
-                    | "claude-opus-4-8"
-            )
-            .then_some(2.0),
+            fast_multiplier: match model {
+                "claude-fable-5-2" | "claude-mythos-5-2" | "claude-opus-5-5" | "claude-opus-5" => {
+                    Some(2.0)
+                }
+                "claude-opus-4-8" if before_november_retirements(at) => Some(2.0),
+                _ => None,
+            },
             us_multiplier: (!legacy).then_some(1.1),
             batch_multiplier: 0.5,
             assumptions: Vec::new(),
@@ -240,7 +250,7 @@ pub fn refresh(record: &mut RequestUsage) {
         record.rates = record
             .model
             .as_deref()
-            .and_then(|model| catalogue(model, record.tokens.input));
+            .and_then(|model| catalogue(model, record.tokens.input, &record.at));
     }
     record.service_tier = metadata.service_tier.clone();
     record.tier_source = Some(

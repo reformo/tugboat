@@ -47,14 +47,14 @@ export async function collectRuntimeLicenses(bin) {
   while (queue.length) components.push(...await Promise.all(queue.splice(0, 6).map(collectModule)));
 
   const source = path.join(root, '.build/brig-compat/brig-' + brig.commit);
-  const modifications = 'Tugboat modifies Brig ' + brig.version + ' to find the bundled mke2fs beside its executable and preserve the ' + brig.version + ' API version string while reporting modified:true. It also cleans up isolated gateways after a failed boot and reports unconfirmed stops. It keeps the ownership record for an existing default guest home when its virtual machine is absent. It caches verified digests on the Mac for offline project restarts. It enables recording for the project gateway and tags guest launches for network attribution. The CLI, daemon and broker use the same patched source. The patches and source pin are in sources/brig/ beside this notice file.\n';
+  const modifications = 'Tugboat modifies Brig ' + brig.version + ' to find the bundled mke2fs beside its executable. It protects concurrent boots during isolated gateway cleanup and reports unconfirmed stops. It creates private guest homes and keeps the ownership record for an existing default guest home when its virtual machine is absent. It caches verified digests on the Mac for offline project restarts. It enables recording for the project gateway and tags guest launches for network attribution. The CLI, daemon and broker use the same patched source. The patches and source pin are in sources/brig/ beside this notice file.\n';
   components.push({
     name: 'github.com/brig-sh/brig', version: brig.version, source: brig.source.url, revision: brig.commit,
     notices: [...readNotices(source), { name: 'MODIFICATIONS.txt', text: modifications }],
   });
   const runnerLicense = path.join(root, '.build/brig-runtime-downloads/hvi-LICENSE');
   if (!fs.existsSync(runnerLicense) || hashFile(runnerLicense) !== pins.hull.hviLicenseSha256) {
-    execFileSync('/usr/bin/curl', ['-fsSL', '--max-time', '60', 'https://raw.githubusercontent.com/brig-sh/hvi-vmm/v0.1.0-rc.3/LICENSE', '-o', runnerLicense], { timeout: 65_000 });
+    execFileSync('/usr/bin/curl', ['-fsSL', '--max-time', '60', pins.hull.hviLicenseUrl, '-o', runnerLicense], { timeout: 65_000 });
   }
   if (hashFile(runnerLicense) !== pins.hull.hviLicenseSha256) throw new Error('hvi license SHA-256 mismatch.');
   const runnerNotices = readNotices(path.join(root, '.build/brig-runtime-inputs/hull'));

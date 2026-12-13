@@ -16,6 +16,24 @@ pub(crate) use update::{
 };
 static SHUTDOWN: Mutex<ShutdownState> = Mutex::new(ShutdownState::Open);
 
+pub(crate) struct StorageMaintenance(());
+
+impl StorageMaintenance {
+    pub(crate) fn begin() -> Result<Self, String> {
+        let mut state = SHUTDOWN.lock().map_err(|error| error.to_string())?;
+        if !state.begin_maintenance() {
+            return Err("Tugboat is closing or storage maintenance is already in progress.".into());
+        }
+        Ok(Self(()))
+    }
+}
+
+impl Drop for StorageMaintenance {
+    fn drop(&mut self) {
+        SHUTDOWN.lock().unwrap_or_else(|error| error.into_inner()).finish_maintenance();
+    }
+}
+
 const MESSAGE: &str = "An agent or terminal is still running. Tugboat will end these processes, save final usage, and stop its project environments. Your project files and saved chats will stay available.";
 
 pub fn is_closing() -> bool {

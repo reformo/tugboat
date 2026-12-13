@@ -55,6 +55,7 @@ pub(crate) fn run(
     boot: &str,
     mode: &str,
 ) -> Result<Outcome, String> {
+    let _update = (mode == "update").then(super::StoreUser::begin).transpose()?;
     if mode == "update" && kind == AgentKind::ClaudeCode {
         shared_runtime::verify_mount(checked)?;
     }
@@ -78,6 +79,7 @@ pub(crate) fn run(
         boot.into(),
         probes(checked, kind)?,
         shared_runtime::legacy_evidence(checked, kind).to_string(),
+        checked.project.environment_id.to_string(),
     ];
     let output = command::run(
         &helper,

@@ -200,8 +200,8 @@ fn full_api_event_resume_and_quiet_contracts_match_on_both_agents_native_familie
             assert_eq!(actual.coverage, usage::Coverage::Partial);
             assert!(actual_details.user_prompt_count.is_none());
         }
-        assert_eq!(actual.pricing_date, "2026-11-17");
-        assert_eq!(actual.anthropic_pricing_date, "2026-11-17");
+        assert_eq!(actual.pricing_date, "2026-12-12");
+        assert_eq!(actual.anthropic_pricing_date, "2026-12-12");
         for row in &actual.conversations {
             assert_eq!(row.usage_revision.len(), 64);
             assert!(row.usage_revision.bytes().any(|byte| byte != b'0'));

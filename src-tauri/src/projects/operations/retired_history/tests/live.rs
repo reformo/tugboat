@@ -47,7 +47,7 @@ fn boot_old(proof: &Proof, project: &Project, reference: &str, label: &str, home
 }
 
 #[test]
-#[ignore = "requires a separate private Hull cache, macOS HVI, and verified Brig v0.5.2"]
+#[ignore = "requires a separate private Hull cache, macOS HVI, and the verified bundled Brig runtime"]
 fn resets_a_real_stopped_former_project_and_preserves_the_disposable_external_guest() {
     let root = PathBuf::from(
         std::env::var_os("TUGBOAT_RESET_PROOF_ROOT")

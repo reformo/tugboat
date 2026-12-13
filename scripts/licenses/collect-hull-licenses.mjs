@@ -17,14 +17,14 @@ export function collectHullLicenses() {
   const components = [];
   for (const row of modules) {
     const [name, moduleVersion, directory] = row.split('\t');
-    const version = moduleVersion || pin.version + '-desktop-spaces-1';
+    const version = moduleVersion || `${pin.version}-${pin.variant}`;
     const local = directory === source || directory.startsWith(source + path.sep);
     const notices = readNotices(local ? source : directory);
     if (!notices.length) {
       notices.push({ name: 'ATTRIBUTION.txt', text: name + ' ' + version + '\nExact module source: https://proxy.golang.org/' + name + '/@v/' + moduleVersion + '.zip\nThe upstream module archive contains no license notice. No license is inferred.\n' });
     }
     if (name === 'github.com/brig-sh/hull') {
-      notices.push({ name: 'MODIFICATIONS.txt', text: 'Tugboat modifies hull ' + pin.version + ' (' + pin.commit + ') to support spaces in shared guest paths, quote those paths in legacy mount commands and locate bundled ext4 disk tools beside hull. It preserves argument boundaries when checking a guest process and can stop a verified process whose saved PID was lost. It can restore a reviewed writable HVI system disk and record network activity for a Tugboat project.\nPatches: https://github.com/brig-sh/hull/tree/' + pin.commit + ' plus resources/runtime/hull-spaces.patch, resources/runtime/hull-disk-tools.patch, resources/runtime/hull-rootfs-restore.patch, resources/runtime/hull-network-activity.patch, and the recorder and probe code in resources/network-activity in the Tugboat source.\nTugboat preserves the upstream signatures on the bundled hvi/Vz runners. Brig modifications are described in the bundled runtime source notices.\n' });
+      notices.push({ name: 'MODIFICATIONS.txt', text: 'Tugboat modifies hull ' + pin.version + ' (' + pin.commit + ') to support spaces in shared guest paths, quote those paths in legacy mount commands and locate bundled ext4 disk tools beside hull. It preserves argument boundaries when checking a guest process and can stop a verified process whose saved PID was lost. It can restore a reviewed writable HVI system disk and record network activity for a Tugboat project. Its store lease and target checks protect reviewed compaction.\nPatches: https://github.com/brig-sh/hull/tree/' + pin.commit + ' plus resources/runtime/hull-spaces.patch, resources/runtime/hull-disk-tools.patch, resources/runtime/hull-rootfs-restore.patch, resources/runtime/hull-network-activity.patch, and the recorder and probe code in resources/network-activity in the Tugboat source.\nTugboat preserves the upstream signatures on the bundled hvi/Vz runners. Brig modifications are described in the bundled runtime source notices.\n' });
     }
     components.push({ name, version, source: local ? pin.source.url : 'https://' + name, notices });
   }

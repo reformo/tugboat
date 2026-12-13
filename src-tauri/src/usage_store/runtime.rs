@@ -96,9 +96,10 @@ impl Default for Runtime {
 impl Runtime {
     pub(crate) fn start(&self, app: AppHandle) {
         let runtime = self.clone();
+        let store = crate::environment::StoreUser::begin();
         std::thread::spawn(move || {
-            let result =
-                crate::storage::data_location::records_directory(&app).and_then(|records| {
+            let result = store.and_then(|_store| {
+                    let records = crate::storage::data_location::records_directory(&app)?;
                     records.verify()?;
                     crate::storage::data_location::require_project_reset_ready(&app)?;
                     crate::projects::operations::retired_history::finish_startup(
@@ -112,7 +113,7 @@ impl Runtime {
                         &registry,
                     )?;
                     super::bootstrap::open_or_initialize(&records).map(SharedStore::new)
-                });
+            });
             runtime.complete(result);
         });
     }

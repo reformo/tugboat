@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 static NEXT_WRITE: AtomicU64 = AtomicU64::new(1);
 pub(crate) mod data_location;
+pub(crate) mod maintenance;
 mod publication;
 pub(crate) mod records_watch;
 mod schema;

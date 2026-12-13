@@ -138,8 +138,8 @@
               </section>
               <section class="agent-panel" role="tabpanel" id="agent-panel-codex" aria-labelledby="agent-tab-codex" hidden>
                 <div class="settings-rows">
-                  <div class="settings-row"><div class="row-text"><label class="row-label" for="codex-model">Model</label><p class="row-hint" id="codex-model-details">Codex recommends GPT-6.2-Sol. Adds --model.</p></div><select id="codex-model" class="text-field row-field" aria-describedby="codex-model-details" disabled><option value="">Default (Codex configuration)</option><optgroup label="Current models"><option value="gpt-6.2-sol">GPT-6.2-Sol · everyday coding</option><option value="gpt-6.2-astra">GPT-6.2-Astra · demanding work</option><option value="gpt-6.1-terra">GPT-6.1 Terra · fast work, vision, computer use</option><option value="gpt-6.1-sol">GPT-6.1-Sol</option><option value="gpt-6-astra">GPT-6-Astra</option><option value="gpt-6-sol">GPT-6-Sol</option><option value="gpt-6-luna">GPT-6-Luna · focused, repeatable tasks</option></optgroup><optgroup label="Older models"><option value="gpt-5.6-sol">GPT-5.6-Sol</option><option value="gpt-5.6-terra">GPT-5.6-Terra</option><option value="gpt-5.6-luna">GPT-5.6-Luna</option></optgroup></select></div>
-                  <div class="settings-row"><div class="row-text"><label class="row-label" for="codex-reasoning-effort">Reasoning effort</label><p class="row-hint" id="codex-reasoning-effort-details">How much reasoning the model uses. GPT-6-Luna and GPT-5.6-Luna do not support Ultra. Adds -c model_reasoning_effort.</p></div><select id="codex-reasoning-effort" class="text-field row-field" aria-describedby="codex-reasoning-effort-details" disabled><option value="">Default</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="xhigh">Extra high</option><option value="max">Maximum</option><option value="ultra">Ultra</option></select></div>
+                  <div class="settings-row"><div class="row-text"><label class="row-label" for="codex-model">Model</label><p class="row-hint" id="codex-model-details">Choose a model available to your account. Adds --model.</p></div><select id="codex-model" class="text-field row-field" aria-describedby="codex-model-details" disabled><option value="">Default (Codex configuration)</option><optgroup label="Current models"><option value="gpt-6.3-astra">GPT-6.3 Astra · demanding work</option><option value="gpt-6.2-sol">GPT-6.2 Sol · everyday coding</option><option value="gpt-6.1-terra">GPT-6.1 Terra · fast work, vision, computer use</option><option value="gpt-6-luna">GPT-6 Luna · focused, repeatable tasks</option></optgroup><optgroup label="Older models"><option value="gpt-6.2-astra">GPT-6.2 Astra</option><option value="gpt-6.1-sol">GPT-6.1 Sol</option><option value="gpt-6-astra">GPT-6 Astra</option><option value="gpt-6-sol">GPT-6 Sol</option><option value="gpt-5.6-luna">GPT-5.6 Luna</option></optgroup></select></div>
+                  <div class="settings-row"><div class="row-text"><label class="row-label" for="codex-reasoning-effort">Reasoning effort</label><p class="row-hint" id="codex-reasoning-effort-details">How much reasoning the model uses. GPT-6 Luna and GPT-5.6 Luna do not support Ultra. Adds -c model_reasoning_effort.</p></div><select id="codex-reasoning-effort" class="text-field row-field" aria-describedby="codex-reasoning-effort-details" disabled><option value="">Default</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="xhigh">Extra high</option><option value="max">Maximum</option><option value="ultra">Ultra</option></select></div>
                 </div>
                 <h3 class="group-title">Sandbox</h3>
                 <div class="settings-rows">
@@ -467,6 +467,7 @@
         <button type="button" id="settings-tab-general" data-settings-section="general" aria-controls="settings-panel-general" aria-current="true">General</button>
         <button type="button" id="settings-tab-providers" data-settings-section="providers" aria-controls="settings-panel-providers">Accounts</button>
         <button type="button" id="settings-tab-new-projects" data-settings-section="resources" aria-controls="settings-project-tabs">New projects</button>
+        <button type="button" id="settings-tab-storage" data-settings-section="storage" aria-controls="settings-panel-storage">Storage</button>
         <button type="button" id="settings-tab-system" data-settings-section="system-checks" aria-controls="settings-system-tabs">System</button>
       </nav>
       <nav id="settings-project-tabs" class="settings-subnav" aria-label="New project defaults" hidden>
@@ -479,6 +480,66 @@
         <button type="button" id="settings-tab-brig" data-settings-section="brig" aria-controls="settings-panel-brig">Brig</button>
       </nav>
       <div class="dialog-content settings-dialog-panes">
+            <section id="settings-panel-storage" class="settings-panel storage-panel" aria-labelledby="settings-tab-storage" hidden>
+              <section class="app-settings-block" aria-labelledby="storage-usage-heading">
+                <div class="app-settings-row">
+                  <div>
+                    <h3 id="storage-usage-heading">Runtime storage</h3>
+                    <p id="storage-summary">Measure the Hull store, registered guest homes and agent package cache.</p>
+                  </div>
+                  <button type="button" class="secondary-button" id="storage-analyze">Analyze</button>
+                  <button type="button" class="secondary-button" id="storage-cancel-scan" hidden>Cancel scan</button>
+                </div>
+                <p id="storage-status" class="support-text" role="status" tabindex="-1"></p>
+                <div id="storage-inventory" hidden>
+                  <dl id="storage-totals" class="storage-values"></dl>
+                  <p class="support-text">Hull usage and project writable layers are inside the backing image. Guest home breakdowns are included in the home totals.</p>
+                  <p class="support-text">Unknown means Tugboat could not verify a measurement.</p>
+                  <p class="support-text">Manage saved usage and accounts under General → Records folder.</p>
+                </div>
+              </section>
+              <section id="storage-actions" class="app-settings-block" aria-labelledby="storage-maintenance-heading" hidden>
+                <h3 id="storage-maintenance-heading">Maintenance</h3>
+                <div class="action-row">
+                  <button type="button" class="secondary-button" id="storage-review-compact">Review compaction…</button>
+                </div>
+                <p id="storage-compact-hint" class="support-text"></p>
+                <div id="storage-installation-fields" class="storage-installation-fields">
+                  <label class="field-label" for="storage-project">Project</label>
+                  <label class="field-label" for="storage-agent">Agent</label>
+                  <select class="text-field" id="storage-project" aria-label="Project for installation cleanup"></select>
+                  <select class="text-field" id="storage-agent" aria-label="Agent for installation cleanup">
+                    <option value="codex">Codex</option><option value="claude-code">Claude Code</option>
+                  </select>
+                </div>
+                <div class="action-row">
+                  <button type="button" class="secondary-button" id="storage-review-installations">Review obsolete installations…</button>
+                </div>
+              </section>
+              <section id="storage-review" class="app-settings-block" aria-labelledby="storage-review-heading" hidden>
+                <h3 id="storage-review-heading" tabindex="-1"></h3>
+                <p id="storage-review-scope" class="support-text"></p>
+                <dl id="storage-review-measurement" class="storage-values" hidden></dl>
+                <ul id="storage-candidates" class="storage-items" hidden></ul>
+                <details id="storage-protected" hidden>
+                  <summary>Protected and skipped items</summary>
+                  <ul id="storage-protected-items" class="storage-items"></ul>
+                </details>
+                <div class="action-row">
+                  <button type="button" class="secondary-button" id="storage-cancel-review" aria-label="Cancel storage review" aria-describedby="storage-review-scope">Cancel</button>
+                  <button type="button" class="primary-button" id="storage-apply">Apply</button>
+                </div>
+              </section>
+              <section id="storage-result" class="app-settings-block" aria-labelledby="storage-result-heading" hidden>
+                <h3 id="storage-result-heading" tabindex="-1">Maintenance result</h3>
+                <p id="storage-result-message" role="status" aria-live="polite"></p>
+                <ul id="storage-result-items" class="storage-items" hidden></ul>
+              </section>
+              <section id="storage-projects" class="app-settings-block" aria-labelledby="storage-projects-heading" hidden>
+                <h3 id="storage-projects-heading">Project storage</h3>
+                <div id="storage-project-list"></div>
+              </section>
+            </section>
             <section id="settings-panel-general" class="settings-panel" aria-labelledby="settings-tab-general">
               <section class="app-settings-block" aria-labelledby="records-folder-heading">
                 <div class="app-settings-row">
@@ -597,7 +658,7 @@
               <h3 class="group-title">Codex</h3>
               <div class="settings-rows">
                 <div class="settings-row"><div class="row-text"><label class="row-label" for="default-codex-model">Model</label><p class="row-hint" id="default-codex-model-details">Adds --model.</p></div><select id="default-codex-model" class="text-field row-field" aria-describedby="default-codex-model-details" data-options-from="codex-model"></select></div>
-                <div class="settings-row"><div class="row-text"><label class="row-label" for="default-codex-reasoning-effort">Reasoning effort</label><p class="row-hint" id="default-codex-reasoning-effort-details">GPT-6-Luna and GPT-5.6-Luna do not support Ultra. Adds -c model_reasoning_effort.</p></div><select id="default-codex-reasoning-effort" class="text-field row-field" aria-describedby="default-codex-reasoning-effort-details" data-options-from="codex-reasoning-effort"></select></div>
+                <div class="settings-row"><div class="row-text"><label class="row-label" for="default-codex-reasoning-effort">Reasoning effort</label><p class="row-hint" id="default-codex-reasoning-effort-details">GPT-6 Luna and GPT-5.6 Luna do not support Ultra. Adds -c model_reasoning_effort.</p></div><select id="default-codex-reasoning-effort" class="text-field row-field" aria-describedby="default-codex-reasoning-effort-details" data-options-from="codex-reasoning-effort"></select></div>
                 <div class="settings-row"><div class="row-text"><label class="row-label" for="default-codex-brig-boundary">Use the Brig boundary</label><p class="row-hint" id="default-codex-brig-boundary-details">On by default. When off, Codex uses its workspace sandbox with command network access disabled.</p></div><input type="checkbox" role="switch" class="switch" id="default-codex-brig-boundary" aria-describedby="default-codex-brig-boundary-details" checked></div>
               </div>
             </section>

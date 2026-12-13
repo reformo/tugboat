@@ -1,0 +1,12 @@
+{
+  "command": [
+    "brig",
+    "--json",
+    "version"
+  ],
+  "exitCode": 0,
+  "signal": null,
+  "errorCode": null,
+  "stdout": "{\n  \"apiVersion\": \"brig.sh/v1alpha1\",\n  \"kind\": \"Version\",\n  \"data\": {\n    \"version\": \"v0.7.1\",\n    \"commit\": \"177c96b276a369e16d5f14c609f007062523a83f\",\n    \"commitTime\": \"2026-12-06T22:40:35Z\",\n    \"modified\": true,\n    \"goVersion\": \"go1.27.4\",\n    \"os\": \"darwin\",\n    \"arch\": \"arm64\",\n    \"edition\": \"community\"\n  }\n}\n",
+  "stderr": ""
+}

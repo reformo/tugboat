@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -76,12 +77,12 @@ func lock(file string) (*os.File, error) {
 	return f, nil
 }
 func receipt(dir string) (manifest, error) {
-	data, err := os.ReadFile(filepath.Join(dir, "files.json"))
+	data, err := readPrivate(filepath.Join(dir, "files.json"), 1<<20)
 	if err != nil {
 		return nil, err
 	}
 	var files manifest
-	if len(data) > 1<<20 || json.Unmarshal(data, &files) != nil || len(files) == 0 {
+	if json.Unmarshal(data, &files) != nil || len(files) == 0 {
 		return nil, errors.New("Invalid verified package record.")
 	}
 	return files, nil
@@ -180,7 +181,7 @@ func copyFile(source string, dest *os.Root, name string, r fileRecord) error {
 	}
 	h := sha256.New()
 	n, err := io.Copy(io.MultiWriter(output, h), io.LimitReader(input, r.Size+1))
-	if err = errors.Join(err, output.Close()); err != nil {
+	if err = errors.Join(err, output.Sync(), output.Close()); err != nil {
 		return err
 	}
 	if n != r.Size || hex.EncodeToString(h.Sum(nil)) != r.Hash {
@@ -189,57 +190,125 @@ func copyFile(source string, dest *os.Root, name string, r fileRecord) error {
 	return nil
 }
 func verifyTree(root *os.Root, files manifest) error {
+	_, err := verifiedTree(root, files, nil)
+	return err
+}
+
+type treeVerification struct {
+	files       manifest
+	directories map[string]bool
+	device      *uint64
+	bytes       uint64
+	count       int
+}
+
+func verifiedTree(root *os.Root, files manifest, device *uint64) (uint64, error) {
 	directories := map[string]bool{".": true}
-	for file := range files {
+	var total int64
+	for file, record := range files {
+		if !filepath.IsLocal(file) || filepath.Clean(file) != file || file == "." ||
+			record.Size < 0 || record.Size > maxPackage-total {
+			return 0, errors.New("Invalid verified package manifest.")
+		}
+		total += record.Size
 		for parent := filepath.Dir(file); !directories[parent]; parent = filepath.Dir(parent) {
 			directories[parent] = true
 		}
 	}
-	count := 0
-	err := fs.WalkDir(root.FS(), ".", func(name string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			if !directories[name] {
-				return errors.New("Unexpected installed package directory.")
-			}
-			return nil
-		}
-		record, ok := files[name]
-		if !ok || !d.Type().IsRegular() {
-			return errors.New("Unexpected installed package file.")
-		}
-		f, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
-		if err != nil {
-			return err
-		}
-		defer f.Close()
-		info, err := f.Stat()
-		if err != nil {
-			return err
-		}
-		stat := info.Sys().(*syscall.Stat_t)
-		if stat.Nlink != 1 || int(stat.Uid) != os.Geteuid() || !info.Mode().IsRegular() || info.Size() != record.Size || (info.Mode()&0111 != 0) != record.Executable {
-			return errors.New("Installed package metadata changed.")
-		}
-		h := sha256.New()
-		_, err = io.Copy(h, io.LimitReader(f, record.Size+1))
-		if err != nil {
-			return err
-		}
-		if hex.EncodeToString(h.Sum(nil)) != record.Hash {
-			return errors.New("Installed package checksum failed.")
-		}
-		count++
-		return nil
-	})
+	verification := treeVerification{files: files, directories: directories, device: device}
+	if err := verification.directory(root, "."); err != nil {
+		return 0, err
+	}
+	if verification.count != len(files) {
+		return 0, errors.New("Missing installed package files.")
+	}
+	return verification.bytes, nil
+}
+
+func (v *treeVerification) directory(root *os.Root, path string) error {
+	if !v.directories[path] {
+		return errors.New("Unexpected installed package directory.")
+	}
+	directory, err := root.OpenFile(path, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return err
 	}
-	if count != len(files) {
-		return errors.New("Missing installed package files.")
+	defer directory.Close()
+	if err := v.account(directory, 0700); err != nil {
+		return err
 	}
+	for {
+		entries, err := directory.ReadDir(64)
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		for _, entry := range entries {
+			name := filepath.Join(path, entry.Name())
+			if err := v.entry(root, name, entry); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+func (v *treeVerification) entry(root *os.Root, name string, entry os.DirEntry) error {
+	if entry.IsDir() {
+		return v.directory(root, name)
+	}
+	record, ok := v.files[name]
+	if !ok || !entry.Type().IsRegular() {
+		return errors.New("Unexpected installed package file.")
+	}
+	f, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	stat := info.Sys().(*syscall.Stat_t)
+	if stat.Nlink != 1 || int(stat.Uid) != os.Geteuid() || !info.Mode().IsRegular() ||
+		info.Size() != record.Size || (info.Mode()&0111 != 0) != record.Executable {
+		return errors.New("Installed package metadata changed.")
+	}
+	mode := os.FileMode(0600)
+	if record.Executable {
+		mode = 0700
+	}
+	if err := v.account(f, mode); err != nil {
+		return err
+	}
+	digest := sha256.New()
+	if _, err := io.Copy(digest, io.LimitReader(f, record.Size+1)); err != nil {
+		return err
+	}
+	if hex.EncodeToString(digest.Sum(nil)) != record.Hash {
+		return errors.New("Installed package checksum failed.")
+	}
+	v.count++
+	return nil
+}
+
+func (v *treeVerification) account(file *os.File, mode os.FileMode) error {
+	if v.device == nil {
+		return nil
+	}
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	stat := info.Sys().(*syscall.Stat_t)
+	if uint64(stat.Dev) != *v.device || int(stat.Uid) != os.Geteuid() ||
+		info.Mode().Perm() != mode || info.Mode()&(os.ModeSetuid|os.ModeSetgid|os.ModeSticky) != 0 ||
+		stat.Blocks < 0 || uint64(stat.Blocks) > (math.MaxUint64-v.bytes)/512 {
+		return errors.New("An installed package has unsafe permissions, a mount change, or unverified allocation.")
+	}
+	v.bytes += uint64(stat.Blocks) * 512
 	return nil
 }
 func (u updater) link() string { return ".tugboat-active-" + u.agent }

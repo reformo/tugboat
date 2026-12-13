@@ -177,13 +177,18 @@ test('ignores a late save result after the selected project changes', async t =>
 
 test('model lists offer the current models and keep a saved model that is not listed', async t => {
   const harness = await setup(t, {
-    read_agent_settings: () => ({ ...defaults, claude: { ...defaults.claude, options: { ...claudeOptions, model: 'claude-opus-4-1' } } }),
+    read_agent_settings: () => ({
+      claude: { ...defaults.claude, options: { ...claudeOptions, model: 'claude-opus-4-1' } },
+      codex: { ...defaults.codex, options: { ...codexOptions, model: 'gpt-5.6-sol' } },
+    }),
   });
   await openSettings(harness, project);
   const values = id => [...harness.element(id).querySelectorAll('option')].map(option => option.value);
   assert.deepEqual(values('claude-model').slice(0, 6), ['', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2', 'opusplan']);
-  assert.deepEqual(values('codex-model').slice(0, 4), ['', 'gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-terra']);
-  for (const retired of ['gpt-5.5', 'gpt-5.4', 'gpt-5.3-codex-spark', 'gpt-reserve', 'codex-auto-review']) assert.equal(values('codex-model').includes(retired), false, retired);
+  assert.deepEqual(values('codex-model').slice(0, 5), ['', 'gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna']);
+  assert.equal(harness.element('codex-model').value, 'gpt-5.6-sol');
+  assert.match(harness.element('codex-model').selectedOptions[0].textContent, /gpt-5.6-sol \(saved\)/);
+  for (const retired of ['gpt-5.6-terra', 'gpt-5.5', 'gpt-5.4', 'gpt-5.3-codex-spark', 'gpt-reserve', 'codex-auto-review']) assert.equal(values('codex-model').includes(retired), false, retired);
   assert.deepEqual(values('codex-reasoning-effort'), ['', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']);
   assert.equal(harness.element('claude-model').value, 'claude-opus-4-1');
   assert.match(harness.element('claude-model').selectedOptions[0].textContent, /claude-opus-4-1 \(saved\)/);
@@ -202,8 +207,9 @@ test('Ultra reasoning is unavailable for the Luna models', async t => {
   assert.equal(ultra.disabled, true);
   enter(harness, 'codex-model', 'gpt-5.6-luna'); await flush();
   assert.equal(ultra.disabled, true);
-  enter(harness, 'codex-model', 'gpt-6.2-astra'); await flush();
+  enter(harness, 'codex-model', 'gpt-6.3-astra'); await flush();
   assert.equal(ultra.disabled, false);
+  assert.equal(store.saved[project.id].codex.options.model, 'gpt-6.3-astra');
   enter(harness, 'codex-reasoning-effort', 'ultra'); await flush();
   assert.equal(store.saved[project.id].codex.options.reasoningEffort, 'ultra');
 });

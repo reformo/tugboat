@@ -4,6 +4,7 @@ use std::thread::ThreadId;
 #[derive(Debug, Eq, PartialEq)]
 pub(super) enum ShutdownState {
     Open,
+    MaintainingStorage,
     Confirming,
     Draining,
     StoppingEnvironments(ThreadId),
@@ -17,6 +18,20 @@ pub(super) enum ShutdownState {
 }
 
 impl ShutdownState {
+    pub fn begin_maintenance(&mut self) -> bool {
+        if *self != Self::Open {
+            return false;
+        }
+        *self = Self::MaintainingStorage;
+        true
+    }
+
+    pub fn finish_maintenance(&mut self) {
+        if *self == Self::MaintainingStorage {
+            *self = Self::Open;
+        }
+    }
+
     pub fn abort(&mut self) {
         if matches!(
             self,
@@ -165,6 +180,19 @@ impl ShutdownState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn storage_apply_and_quit_or_update_cannot_overlap() {
+        let mut state = ShutdownState::Open;
+        assert!(state.begin_maintenance());
+        assert!(!state.blocks_commands(std::thread::current().id()));
+        assert!(!state.request());
+        assert!(!state.begin_update());
+        assert!(!state.begin_maintenance());
+        state.finish_maintenance();
+        assert!(state.request());
+        assert!(!state.begin_maintenance());
+    }
     #[test]
     fn only_the_shutdown_worker_can_run_commands_while_stopping_guests() {
         let worker = std::thread::current().id();

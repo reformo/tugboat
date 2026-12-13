@@ -114,6 +114,9 @@ impl Brig {
         let mut arguments = vec!["--json".into(), "plan".into()];
         arguments.extend(self.project_arguments(project, settings)?);
         let plan = self.json(&arguments, "Plan", Some(&project.path))?;
+        if plan["data"].get("mcp").is_some() {
+            return Err("Tugboat project policies cannot attach Brig-managed MCP servers.".into());
+        }
         self.verify_shared_plan(project, &plan)?;
         Ok(plan)
     }
@@ -127,6 +130,9 @@ impl Brig {
             return Err("Could not read the policy. Try again.".into());
         }
         if output.exit_code != Some(0) {
+            if output.stderr.contains("the flat policy form") {
+                return Err("A Brig policy uses the retired flat format. Use a Policy document with metadata and spec.".into());
+            }
             if output.stderr.contains("unknown policy") {
                 return Ok(None);
             }
@@ -341,7 +347,7 @@ mod tests {
     #[test]
     fn successful_refused_and_mismatched_plans_are_checked_by_fields() {
         let fixture: Value = serde_json::from_str(include_str!(
-            "../../../../tests/fixtures/brig/v0.5.2/ready.json"
+            "../../../../tests/fixtures/brig/v0.7.1/ready.json"
         ))
         .unwrap();
         let mut plan: Value = serde_json::from_str(fixture["stdout"].as_str().unwrap()).unwrap();

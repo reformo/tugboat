@@ -64,7 +64,7 @@ index 0000000..5b85978
 +	return path, nil
 +}
 diff --git a/cmd/hull/rootfsupper.go b/cmd/hull/rootfsupper.go
-index 9d1a53e..b04b965 100644
+index d64b12f..d12fc54 100644
 --- a/cmd/hull/rootfsupper.go
 +++ b/cmd/hull/rootfsupper.go
 @@ -84,0 +85,4 @@ func prepareRootfsUpper(instanceDir, kind string) (string, error) {

@@ -1,8 +1,8 @@
 diff --git a/cmd/hull/run.go b/cmd/hull/run.go
-index 9457ff9..3da9ecb 100644
+index 6ed0fea..0674861 100644
 --- a/cmd/hull/run.go
 +++ b/cmd/hull/run.go
-@@ -1017,9 +1017 @@ exec %s "$@"
+@@ -1036,9 +1036 @@ exec %s "$@"
 -		if vmmType == hypervisors.VzVmm || vmmType == hypervisors.HviVmm {
 -			mountOpts := ""
 -			if sh.readOnly {
@@ -13,7 +13,7 @@ index 9457ff9..3da9ecb 100644
 -			shareMounts += fmt.Sprintf("mkdir -p %s\nmount -t 9p -o trans=virtio,version=9p2000.L,msize=512000 %s %s\n", sh.guest, sh.tag, sh.guest)
 -		}
 +		shareMounts += shareMountCommand(sh, vmmType == hypervisors.VzVmm || vmmType == hypervisors.HviVmm)
-@@ -1709,3 +1701,15 @@ func checkShareMode(flag, spec, vmmName string, readOnly bool) error {
+@@ -1743,3 +1735,15 @@ func checkShareMode(flag, spec, vmmName string, readOnly bool) error {
 -// checkScriptGuestPath refuses a guest path the guest's init script cannot
 -// carry: the script that mounts the shares names the path unquoted, so a
 -// space or a tab would split it and a quote would open a string.
@@ -32,7 +32,7 @@ index 9457ff9..3da9ecb 100644
 +	return fmt.Sprintf("mkdir -p %s\nmount -t 9p -o trans=virtio,version=9p2000.L,msize=512000 %s %s\n", guest, sh.tag, guest)
 +}
 +
-@@ -1713,2 +1717,4 @@ func checkScriptGuestPath(guestPath string) error {
+@@ -1747,2 +1751,4 @@ func checkScriptGuestPath(guestPath string) error {
 -	if strings.ContainsAny(guestPath, " \t'\"") {
 -		return fmt.Errorf("guest path %q must not contain spaces or quotes", guestPath)
 +	// Tabs and line breaks delimit /urunc-mounts records. Quote support stays
@@ -304,3 +304,282 @@ index 5e5a5d2..8e1c750 100644
 -	return !when.After(state.StartTime.Add(5 * time.Second))
 +	started := time.Unix(process.Proc.P_starttime.Unix())
 +	return !started.After(state.StartTime.Add(5 * time.Second))
+--- a/cmd/hull/main.go
++++ b/cmd/hull/main.go
+@@ -64 +64 @@
+-	return &cli.Command{
++	app := &cli.Command{
+@@ -120,0 +121,2 @@
++	guardDesktopStoreCommands(app.Commands, false)
++	return app
+@@ -367,0 +370,5 @@
++	if os.Getenv("TUGBOAT_REVIEWED_HULL_IMAGE") != "" {
++		command.Stdout = os.Stdout
++		command.Stderr = os.Stderr
++		return command.Run()
++	}
+--- a/cmd/hull/store.go
++++ b/cmd/hull/store.go
+@@ -107,0 +108,8 @@
++	review, err := readDesktopStoreReview(storeDir, image)
++	if err != nil {
++		return fmt.Errorf("review refused: %w", err)
++	}
++	if review != nil && force {
++		return fmt.Errorf("review refused: reviewed compaction requires ordinary detachment")
++	}
++
+@@ -114,0 +123,5 @@
++		if review != nil {
++			if err := desktopStoreIdle(storeDir); err != nil {
++				return fmt.Errorf("review refused: %w", err)
++			}
++		}
+@@ -135,0 +149,6 @@
++	if review != nil {
++		if err := review.beforeCompact(storeDir, image); err != nil {
++			return err
++		}
++	}
++
+--- /dev/null
++++ b/cmd/hull/desktop_storage.go
+@@ -0,0 +1,167 @@
++//go:build darwin
++
++package main
++
++import (
++	"context"
++	"encoding/json"
++	"errors"
++	"fmt"
++	"io"
++	"os"
++	"path/filepath"
++	"strconv"
++	"syscall"
++
++	"github.com/brig-sh/hull/pkg/store"
++	"github.com/urfave/cli/v3"
++)
++
++// The lease is outside the store so it survives unmounting. Ordinary bundled
++// commands can run together. Detach and compact need exclusive use.
++func guardDesktopStoreCommands(commands []*cli.Command, exclusive bool) {
++	for _, command := range commands {
++		switch command.Name {
++		case "version", "telemetry":
++			continue
++		}
++		isExclusive := exclusive || command.Name == "store"
++		guardDesktopStoreCommands(command.Commands, isExclusive)
++		if action := command.Action; action != nil {
++			command.Action = func(ctx context.Context, cmd *cli.Command) error {
++				if cmd.Name == "network-gateway" && cmd.String("project") == "" {
++					return action(ctx, cmd)
++				}
++				directory := filepath.Dir(cmd.String("store-dir"))
++				if !isExclusive {
++					if err := os.MkdirAll(directory, 0700); err != nil {
++						return err
++					}
++				}
++				lease, err := os.Open(directory)
++				if isExclusive && errors.Is(err, os.ErrNotExist) {
++					if os.Getenv("TUGBOAT_REVIEWED_HULL_IMAGE") != "" {
++						return errors.New("review refused: the store directory disappeared")
++					}
++					return action(ctx, cmd)
++				}
++				if err != nil {
++					return err
++				}
++				defer lease.Close()
++				mode := syscall.LOCK_SH
++				if isExclusive {
++					mode = syscall.LOCK_EX
++				}
++				if err := syscall.Flock(int(lease.Fd()), mode|syscall.LOCK_NB); err != nil {
++					return errors.New("review refused: another operation is using the Hull store")
++				}
++				return action(ctx, cmd)
++			}
++		}
++	}
++}
++
++type desktopStoreReview struct {
++	image *syscall.Stat_t
++}
++
++func desktopStat(path string, kind uint16) (*syscall.Stat_t, error) {
++	info := &syscall.Stat_t{}
++	if err := syscall.Lstat(path, info); err != nil {
++		return nil, err
++	}
++	if info.Mode&syscall.S_IFMT != kind {
++		return nil, errors.New("the reviewed storage object changed type")
++	}
++	return info, nil
++}
++
++func readDesktopStoreReview(dir, image string) (*desktopStoreReview, error) {
++	expected := os.Getenv("TUGBOAT_REVIEWED_HULL_IMAGE")
++	if expected == "" {
++		return nil, nil
++	}
++	info, err := desktopStat(image, syscall.S_IFREG)
++	if err != nil || info.Nlink != 1 || info.Uid != uint32(os.Geteuid()) {
++		return nil, errors.New("the reviewed backing image is unavailable")
++	}
++	identity := fmt.Sprintf("%d:%d:%d:%d:%d:%d:%d", uint32(info.Dev), info.Ino, info.Size,
++		info.Mtimespec.Sec, info.Mtimespec.Nsec, info.Birthtimespec.Sec, info.Birthtimespec.Nsec)
++	if identity != expected {
++		return nil, errors.New("the backing image changed after review")
++	}
++	mounted, err := storeIsMounted(dir)
++	if err != nil {
++		return nil, err
++	}
++	mountIdentity := "detached"
++	if mounted {
++		mount, err := desktopStat(dir, syscall.S_IFDIR)
++		if err != nil || mount.Dev == info.Dev {
++			return nil, errors.New("the mounted store is not a separate volume")
++		}
++		mountIdentity = strconv.FormatUint(uint64(uint32(mount.Dev)), 10) + ":" + strconv.FormatUint(mount.Ino, 10)
++	}
++	if mountIdentity != os.Getenv("TUGBOAT_REVIEWED_HULL_MOUNT") {
++		return nil, errors.New("the store mount changed after review")
++	}
++	return &desktopStoreReview{image: info}, nil
++}
++
++func (review *desktopStoreReview) beforeCompact(dir, image string) error {
++	// Detaching may write to the image. Check its identity again, without
++	// comparing its write timestamp, before the next irreversible step.
++	current, err := desktopStat(image, syscall.S_IFREG)
++	if err != nil || current.Nlink != 1 || current.Dev != review.image.Dev ||
++		current.Ino != review.image.Ino || current.Birthtimespec != review.image.Birthtimespec {
++		return errors.New("the backing image changed during detachment")
++	}
++	mount, err := desktopStat(dir, syscall.S_IFDIR)
++	if !errors.Is(err, os.ErrNotExist) && (err != nil || mount.Dev != current.Dev) {
++		return errors.New("the store is mounted again or cannot be verified")
++	}
++	return nil
++}
++
++func desktopStoreIdle(dir string) error {
++	instances := filepath.Join(dir, "instances")
++	entries, err := os.ReadDir(instances)
++	if err != nil || len(entries) > 4096 {
++		return errors.New("cannot verify the Hull instance inventory")
++	}
++	for _, entry := range entries {
++		if !entry.IsDir() {
++			return errors.New("unrecognized Hull instance entry")
++		}
++		if err := desktopInstanceIdle(instances, entry.Name()); err != nil {
++			return err
++		}
++	}
++	return nil
++}
++
++func desktopInstanceIdle(instances, name string) error {
++	file, err := os.OpenFile(filepath.Join(instances, name, "state.json"), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
++	if err != nil {
++		return errors.New("a Hull instance has no verified state")
++	}
++	defer file.Close()
++	info, err := file.Stat()
++	if err != nil || !info.Mode().IsRegular() || info.Size() > 1024*1024 {
++		return errors.New("a Hull instance has an invalid state record")
++	}
++	body, err := io.ReadAll(io.LimitReader(file, 1024*1024+1))
++	var instance store.InstanceState
++	if err != nil || len(body) > 1024*1024 || json.Unmarshal(body, &instance) != nil ||
++		instance.ID != name || instance.Status != "stopped" || instance.PID != 0 {
++		return errors.New("a Hull instance is active or its activity is unknown")
++	}
++	if len(instance.CmdLine) != 0 {
++		active, err := unrecordedVMM(instance.CmdLine)
++		if err != nil || active != nil {
++			return errors.New("a Hull monitor is active or its activity is unknown")
++		}
++	}
++	return nil
++}
+--- /dev/null
++++ b/cmd/hull/desktop_storage_test.go
+@@ -0,0 +1,68 @@
++//go:build darwin
++
++package main
++
++import (
++	"context"
++	"os"
++	"path/filepath"
++	"strings"
++	"syscall"
++	"testing"
++
++	"github.com/urfave/cli/v3"
++)
++
++func TestDesktopStorageLeaseBlocksASecondProcessButKeepsTheOtherStoreUsable(t *testing.T) {
++	first, second := t.TempDir(), t.TempDir()
++	lease, err := os.Open(first)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer lease.Close()
++	if err := syscall.Flock(int(lease.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
++		t.Fatal(err)
++	}
++	run := func(parent string) error {
++		commands := []*cli.Command{{Name: "pull", Action: func(context.Context, *cli.Command) error { return nil }}}
++		guardDesktopStoreCommands(commands, false)
++		app := &cli.Command{
++			Flags:    []cli.Flag{&cli.StringFlag{Name: "store-dir", Value: filepath.Join(parent, "store")}},
++			Commands: commands,
++		}
++		return app.Run(context.Background(), []string{"hull", "pull"})
++	}
++	if err := run(first); err == nil || !strings.Contains(err.Error(), "using the Hull store") {
++		t.Fatalf("locked store returned %v", err)
++	}
++	if err := run(second); err != nil {
++		t.Fatal(err)
++	}
++	if err := syscall.Flock(int(lease.Fd()), syscall.LOCK_UN); err != nil {
++		t.Fatal(err)
++	}
++	if err := run(first); err != nil {
++		t.Fatal(err)
++	}
++}
++
++func TestDesktopStorageRefusesForeignStartingAndUnreadableRecords(t *testing.T) {
++	root := t.TempDir()
++	name := filepath.Join(root, "instances", "foreign")
++	if err := os.MkdirAll(name, 0700); err != nil {
++		t.Fatal(err)
++	}
++	for _, row := range []struct {
++		state string
++		idle  bool
++	}{
++		{"", false}, {"creating", false}, {"starting", false}, {"running", false}, {"stopped", true},
++	} {
++		if err := os.WriteFile(filepath.Join(name, "state.json"), []byte(`{"id":"foreign","status":"`+row.state+`"}`), 0600); err != nil {
++			t.Fatal(err)
++		}
++		if err := desktopStoreIdle(root); (err == nil) != row.idle {
++			t.Errorf("state %q returned %v", row.state, err)
++		}
++	}
++}

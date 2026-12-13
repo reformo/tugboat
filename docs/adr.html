@@ -262,6 +262,18 @@
     <section id="records" aria-labelledby="records-heading">
       <h2 id="records-heading">Records and recovery</h2>
 
+      <article id="adr-036">
+        <h3>ADR-036 · Bind manual storage maintenance to a native review</h3>
+        <p>Storage analysis is read-only. Approval consumes a short-lived token for one action and exact runtime, records, volume and directory identities. Apply acquires exclusive admission and rechecks the target. The bundled Hull lease lives outside the volume so it stays held during detachment.</p>
+        <dl>
+          <dt>Reason</dt>
+          <dd>Both agents share a guest home, and other applications can use the Hull store. Free space inside a sparse image differs from host allocation. A name or a package version alone cannot establish which installation the user approved.</dd>
+          <dt>Consequence</dt>
+          <dd>Compaction checks the backing image and every instance, then uses ordinary Hull detachment. The updater keeps activation order and checkpoints outside guest-writable storage. It isolates the verified old directory on the same volume and checks its complete tree again before deletion. Interrupted or unknown targets require another review.</dd>
+        </dl>
+        <p class="source"><a href="../src-tauri/src/storage/maintenance/mod.rs">Storage commands</a> · <a href="../resources/runtime/hull-spaces.patch">Bundled Hull lease and target checks</a> · <a href="../resources/agent-updater/storage.go">Installation review and removal</a></p>
+      </article>
+
       <article id="adr-035">
         <h3>ADR-035 · Keep network activity in the project records</h3>
         <p>The isolated gateway is the source for recorded flows, policy decisions, and traffic counts. Guest kernel events can identify an executable and a launch control group. Tugboat saves the gateway’s structured revisions in the records database.</p>
@@ -434,7 +446,7 @@
       </article>
       <article id="adr-032">
         <h3>ADR-032 · Save model options and set the status line for each chat</h3>
-        <p>This decision extends <a href="#adr-029">ADR-029</a>. Each project also saves optional agent arguments. Claude Code: <code>--model</code>, <code>--effort</code>, <code>--fallback-model</code>, and <code>--append-system-prompt</code>. Codex: <code>--model</code> and <code>-c model_reasoning_effort</code> (low, medium, high, xhigh, max, or ultra). The Agents section offers fixed model lists from the model data checked on 2026-11-23: current models by full model ID and older models in their own group. The native save refuses ultra for <code>gpt-6-luna</code> and <code>gpt-5.6-luna</code>. Tugboat also adds a fixed status line to every new and resumed chat. Claude Code gets a <code>statusLine</code> command in the <code>--settings</code> document. The command is a short <code>python3</code> script that prints the model, effort, input and output tokens, context left, and the 5-hour and 7-day limits left. Codex gets <code>-c tui.status_line</code> with model and reasoning, context left, input and output tokens, and the 5-hour and weekly limits.</p>
+        <p>This decision extends <a href="#adr-029">ADR-029</a>. Each project also saves optional agent arguments. Claude Code: <code>--model</code>, <code>--effort</code>, <code>--fallback-model</code>, and <code>--append-system-prompt</code>. Codex: <code>--model</code> and <code>-c model_reasoning_effort</code> (low, medium, high, xhigh, max, or ultra). The Agents section uses fixed model lists. It shows current models by full model ID and groups older models separately. The native save refuses ultra for <code>gpt-6-luna</code> and <code>gpt-5.6-luna</code>. Tugboat also adds a fixed status line to every new and resumed chat. Claude Code gets a <code>statusLine</code> command in the <code>--settings</code> document. The command is a short <code>python3</code> script that prints the model, effort, input and output tokens, context left, and the 5-hour and 7-day limits left. Codex gets <code>-c tui.status_line</code> with model and reasoning, context left, input and output tokens, and the 5-hour and weekly limits.</p>
         <dl>
           <dt>Recorded reason</dt>
           <dd>Users want to choose the model and effort for one project, and to see usage in every chat without setting it up again.</dd>

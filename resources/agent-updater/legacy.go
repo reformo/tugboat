@@ -46,7 +46,7 @@ func (u updater) legacyFiles(version string, dir *os.Root) (manifest, error) {
 	return files, nil
 }
 
-func (u updater) adoptLegacy() error {
+func (u updater) adoptLegacy(historyFile string, history *installationHistory) error {
 	versions := make([]string, 0, len(u.legacy))
 	for v := range u.legacy {
 		versions = append(versions, v)
@@ -65,7 +65,16 @@ func (u updater) adoptLegacy() error {
 			if err := u.checkBoot(); err != nil {
 				return err
 			}
-			return u.activate(name)
+			dir, err := u.home.OpenRoot(name)
+			if err != nil {
+				return err
+			}
+			defer dir.Close()
+			files, err := u.legacyFiles(v, dir)
+			if err != nil {
+				return err
+			}
+			return u.activateVerified(historyFile, history, name, v, files, true)
 		}
 	}
 	return fmt.Errorf("No compatible legacy %s installation.", u.agent)

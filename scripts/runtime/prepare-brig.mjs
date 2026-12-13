@@ -54,7 +54,7 @@ const options = {cwd:source, env:environment};
 if (test) {
   run(go, ['test', '-mod=readonly', './...'], { ...options, cwd: updater });
   run(go, ['test', '-mod=readonly', './internal/verify', './internal/runtime', './internal/buildinfo', '-count=1'], options);
-  run(go, ['test', '-mod=readonly', './internal/wrap', '-run', '^Test(DesktopOfflineRetry|DesktopStop|Stop|PruningDrops|AnOrphanHome|RemoveDeletesAnEphemeralHome)', '-count=1'], options);
+  run(go, ['test', '-mod=readonly', './internal/wrap', '-run', '^Test(DesktopGuestHomeIsPrivate|DesktopOfflineRetry|DesktopStop|Stop|EnsureRunning.*Marker|SandboxesOfOtherPlaces|ARunRecordsThePlace|PruningDrops|AnOrphanHome|RemoveDeletesAnEphemeralHome)', '-count=1'], options);
   process.exit(0);
 }
 if (cached) process.exit(0);
@@ -62,7 +62,7 @@ const temporary = fs.mkdtempSync(path.join(work, 'stage-'));
 try {
   const info = 'github.com/brig-sh/brig/internal/buildinfo';
   const flags = ['-s', '-w', '-X', info + '.gitCommit=' + pin.commit, '-X', info + '.gitCommitTime=' + pin.commitTime,
-    '-X', info + '.gitDescribe=' + pin.version + '-0-g' + pin.commit.slice(0,7), '-X', info + '.gitModified=true'].join(' ');
+    '-X', info + '.releaseVersion=' + pin.version, '-X', info + '.gitModified=true'].join(' ');
   for (const name of binaries) {
     const binary = path.join(temporary, name);
     if (name === 'agent-updater') {
@@ -75,7 +75,7 @@ try {
   const version = JSON.parse(execFileSync(path.join(temporary, 'brig'), ['--json', 'version'], {
     encoding:'utf8', timeout:10_000, env:{HOME:verificationHome, PATH:'/usr/bin:/bin:/usr/sbin:/sbin', DO_NOT_TRACK:'1'},
   }));
-  if (version.data.version !== pin.version || version.data.modified !== true || version.data.commit !== pin.commit) {
+  if (version.data.version !== pin.version || version.data.modified !== true || version.data.commit !== pin.commit || version.data.edition !== 'community') {
     throw new Error('Patched Brig reports an unexpected build identity.');
   }
   const tools = Object.fromEntries(binaries.map(name => [name, {sha256:hash(path.join(temporary, name))}]));

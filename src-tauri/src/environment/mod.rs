@@ -20,7 +20,7 @@ mod plan_tests;
 pub(crate) mod preparation;
 pub(crate) mod project_home;
 pub(crate) mod shared_runtime;
-pub(crate) use gate::EnvironmentOperation;
+pub(crate) use gate::{EnvironmentOperation, StoreMaintenance, StoreUser};
 pub(crate) use preparation::GuestHomes;
 
 pub struct CheckedProject {
@@ -909,7 +909,7 @@ mod tests {
     #[test]
     fn plan_snapshot_ignores_inspection_prose_but_covers_execution_fields() {
         let fixture: Value = serde_json::from_str(include_str!(
-            "../../../tests/fixtures/brig/v0.5.2/ready.json"
+            "../../../tests/fixtures/brig/v0.7.1/ready.json"
         ))
         .unwrap();
         let mut plan: Value = serde_json::from_str(fixture["stdout"].as_str().unwrap()).unwrap();

@@ -105,6 +105,22 @@ pub(crate) fn require_root_restore() -> Result<(), String> {
     Ok(())
 }
 
+pub(crate) fn require_storage_maintenance() -> Result<(), String> {
+    validate()?;
+    let data = directory()
+        .and_then(|directory| data_directory(&directory))
+        .ok_or("The bundled runtime directory is unavailable.")?;
+    let manifest: serde_json::Value = crate::storage::read(&data.join("build.json"))?
+        .ok_or("The bundled runtime manifest is unavailable.")?;
+    let expected = crate::hash::hex(Sha256::digest(include_bytes!(
+        "../../../../resources/runtime/hull-spaces.patch"
+    )));
+    if manifest["hull"]["patchSha256"].as_str() != Some(expected.as_str()) {
+        return Err("Storage maintenance requires the current bundled Hull tools.".into());
+    }
+    Ok(())
+}
+
 fn validate_at(directory: &Path) -> Result<(), String> {
     let data = data_directory(directory).ok_or("The runtime data directory is invalid.")?;
     let manifest_path = data.join("build.json");

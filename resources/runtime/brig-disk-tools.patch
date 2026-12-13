@@ -1,16 +1,9 @@
-diff --git a/internal/buildinfo/buildinfo.go b/internal/buildinfo/buildinfo.go
-index af560e9..9057976 100644
---- a/internal/buildinfo/buildinfo.go
-+++ b/internal/buildinfo/buildinfo.go
-@@ -59,0 +60,2 @@ func Read() Info {
-+	// Tugboat keeps the compatible release version and reports Modified.
-+	info.Version = strings.TrimSuffix(info.Version, "+dirty")
 diff --git a/internal/runtime/desktop_gateway_lifecycle_test.go b/internal/runtime/desktop_gateway_lifecycle_test.go
 new file mode 100644
-index 0000000..60d40af
+index 0000000..4aa9ae0
 --- /dev/null
 +++ b/internal/runtime/desktop_gateway_lifecycle_test.go
-@@ -0,0 +1,144 @@
+@@ -0,0 +1,163 @@
 +package runtime
 +
 +import (
@@ -155,8 +148,27 @@ index 0000000..60d40af
 +		t.Fatal("stop ended the wrong gateway or failed to reap its own gateway")
 +	}
 +}
++
++func TestDesktopFailedBootPreservesConcurrentGatewayClaim(t *testing.T) {
++	scratchIsolatedDir(t)
++	sock := mustSocket(t, desktopSandbox)
++	t.Cleanup(func() { killGatewaysOn(sock) })
++	_, release, err := leaseSharedGateway(sock)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer release()
++	h := desktopLifecycleHull(t, "absent")
++	err = h.Run(RunSpec{Name: desktopSandbox, Image: "fixture", Hypervisor: "hvi", Net: "isolated"})
++	if err == nil || !strings.Contains(err.Error(), "fixture boot failed") {
++		t.Fatalf("expected the boot failure, got %v", err)
++	}
++	if _, held := lookupSandboxNet(desktopSandbox); !held || !gatewayReachable(sock) {
++		t.Fatal("failed boot released another boot's network or gateway")
++	}
++}
 diff --git a/internal/runtime/gateway.go b/internal/runtime/gateway.go
-index 11795bd..64b84bc 100644
+index c811782..3b7beb2 100644
 --- a/internal/runtime/gateway.go
 +++ b/internal/runtime/gateway.go
 @@ -313,2 +313,2 @@ func ensureSharedGateway(bin string, membersSeen bool) (string, func(), error) {
@@ -184,63 +196,85 @@ index 11795bd..64b84bc 100644
 -	stopGatewayAt(sock)
 +	return stopGatewayAt(sock)
 diff --git a/internal/runtime/hull.go b/internal/runtime/hull.go
-index 750f839..7c3ce21 100644
+index f7074c7..2f8e4eb 100644
 --- a/internal/runtime/hull.go
 +++ b/internal/runtime/hull.go
-@@ -615 +615 @@ func (h *hull) List() ([]Instance, error) {
--func (h *hull) Run(spec RunSpec) error {
-+func (h *hull) Run(spec RunSpec) (runErr error) {
-@@ -630 +630 @@ func (h *hull) Run(spec RunSpec) error {
--		var release func()
-+		var release func(bool)
-@@ -636 +636 @@ func (h *hull) Run(spec RunSpec) error {
--		defer release()
-+		defer func() { release(runErr != nil) }()
-@@ -677 +677 @@ func (h *hull) Run(spec RunSpec) error {
--// is run once `hull run` has returned.
-+// is run once `hull run` has returned and receives whether boot failed.
+@@ -665 +665 @@ func (h *hull) Run(spec RunSpec) error {
+-	gatewaySock, gatewayCidr := "", ""
++	gatewaySock, gatewayCidr, lease := "", "", ""
+@@ -670 +670 @@ func (h *hull) Run(spec RunSpec) error {
+-		gatewaySock, gatewayCidr, usedIsolated, release, err = h.joinGateway(spec.Name, net, spec.Egress)
++		gatewaySock, gatewayCidr, usedIsolated, lease, release, err = h.joinGateway(spec.Name, net, spec.Egress)
 @@ -682 +682 @@ func (h *hull) Run(spec RunSpec) error {
+-			h.releaseUnbooted(spec.Name)
++			h.releaseUnbooted(spec.Name, lease)
+@@ -694 +694 @@ func (h *hull) Run(spec RunSpec) error {
+-			h.releaseUnbooted(spec.Name)
++			h.releaseUnbooted(spec.Name, lease)
+@@ -703 +703 @@ func (h *hull) Run(spec RunSpec) error {
+-		h.releaseUnbooted(spec.Name)
++		h.releaseUnbooted(spec.Name, lease)
+@@ -738,7 +738,2 @@ func (h *hull) Run(spec RunSpec) error {
+-func (h *hull) releaseUnbooted(name string) {
+-	if exists, err := h.Exists(name); err != nil || exists {
+-		return
+-	}
+-	shutDownGateway(name)
+-	releaseGatewayIP(name)
+-	releaseSandboxNet(name)
++func (h *hull) releaseUnbooted(name, lease string) {
++	h.releaseAbsentGateway(name, lease, true)
+@@ -755 +750 @@ func (h *hull) releaseUnbooted(name string) {
 -func (h *hull) joinGateway(name, net string, policy Egress) (sock, cidr string, isolated bool, release func(), err error) {
-+func (h *hull) joinGateway(name, net string, policy Egress) (sock, cidr string, isolated bool, release func(bool), err error) {
-@@ -691 +691 @@ func (h *hull) joinGateway(name, net string, policy Egress) (sock, cidr string,
--		sock, err := ensureIsolatedGateway(h.bin, h.gatewayPath(), name, index, policy)
-+		sock, err := isolatedSocket(name)
-@@ -695 +695,15 @@ func (h *hull) joinGateway(name, net string, policy Egress) (sock, cidr string,
--		return sock, sandboxCIDR(index), true, func() {}, nil
-+		lease, release, err := leaseSharedGateway(sock)
++func (h *hull) joinGateway(name, net string, policy Egress) (sock, cidr string, isolated bool, lease string, release func(), err error) {
+@@ -759,0 +755,8 @@ func (h *hull) joinGateway(name, net string, policy Egress) (sock, cidr string,
++		sock, err = isolatedSocket(name)
 +		if err != nil {
-+			return "", "", false, nil, err
++			return "", "", false, "", nil, err
 +		}
-+		sock, err = ensureIsolatedGateway(h.bin, h.gatewayPath(), name, index, policy)
++		lease, release, err = leaseSharedGateway(sock)
 +		if err != nil {
++			return "", "", false, "", nil, err
++		}
+@@ -762 +765,2 @@ func (h *hull) joinGateway(name, net string, policy Egress) (sock, cidr string,
+-			return "", "", false, nil, err
 +			release()
-+			return "", "", false, nil, err
-+		}
-+		return sock, sandboxCIDR(index), true, func(failed bool) {
-+			defer release()
-+			if failed {
-+				h.releaseAbsentGateway(name, lease)
-+			}
-+		}, nil
-@@ -697 +711 @@ func (h *hull) joinGateway(name, net string, policy Egress) (sock, cidr string,
--	sock, release, err = ensureSharedGateway(h.bin, !h.linux)
-+	sock, releaseShared, err := ensureSharedGateway(h.bin, !h.linux)
-@@ -705 +719 @@ func (h *hull) joinGateway(name, net string, policy Egress) (sock, cidr string,
--		release()
-+		releaseShared()
-@@ -711 +725 @@ func (h *hull) joinGateway(name, net string, policy Egress) (sock, cidr string,
++			return "", "", false, "", nil, err
+@@ -764 +768 @@ func (h *hull) joinGateway(name, net string, policy Egress) (sock, cidr string,
+-		sock, err := ensureIsolatedGateway(h.bin, h.gatewayPath(), name, index, policy)
++		sock, err = ensureIsolatedGateway(h.bin, h.gatewayPath(), name, index, policy)
+@@ -766 +770,2 @@ func (h *hull) joinGateway(name, net string, policy Egress) (sock, cidr string,
+-			return "", "", false, nil, err
++			release()
++			return "", "", false, "", nil, err
+@@ -768 +773 @@ func (h *hull) joinGateway(name, net string, policy Egress) (sock, cidr string,
+-		return sock, sandboxCIDR(index), true, func() {}, nil
++		return sock, sandboxCIDR(index), true, lease, release, nil
+@@ -772 +777 @@ func (h *hull) joinGateway(name, net string, policy Egress) (sock, cidr string,
+-		return "", "", false, nil, err
++		return "", "", false, "", nil, err
+@@ -779 +784 @@ func (h *hull) joinGateway(name, net string, policy Egress) (sock, cidr string,
+-		return "", "", false, nil, err
++		return "", "", false, "", nil, err
+@@ -784 +789 @@ func (h *hull) joinGateway(name, net string, policy Egress) (sock, cidr string,
 -	return sock, cidr, false, release, nil
-+	return sock, cidr, false, func(bool) { releaseShared() }, nil
-@@ -762 +776 @@ func (h *hull) boot(spec RunSpec, args, envVals []string) error {
--func (h *hull) runLinux(spec RunSpec) error {
-+func (h *hull) runLinux(spec RunSpec) (runErr error) {
-@@ -770 +784 @@ func (h *hull) runLinux(spec RunSpec) error {
--		var release func()
-+		var release func(bool)
-@@ -776 +790 @@ func (h *hull) runLinux(spec RunSpec) error {
--		defer release()
-+		defer func() { release(runErr != nil) }()
-@@ -1534,4 +1548,5 @@ func (h *hull) replaceCmd(spec ExecSpec) (argv, env []string, err error) {
++	return sock, cidr, false, "", release, nil
+@@ -840 +845 @@ func (h *hull) runLinux(spec RunSpec) error {
+-	gatewaySock, gatewayCidr := "", ""
++	gatewaySock, gatewayCidr, lease := "", "", ""
+@@ -845 +850 @@ func (h *hull) runLinux(spec RunSpec) error {
+-		gatewaySock, gatewayCidr, usedIsolated, release, err = h.joinGateway(spec.Name, net, spec.Egress)
++		gatewaySock, gatewayCidr, usedIsolated, lease, release, err = h.joinGateway(spec.Name, net, spec.Egress)
+@@ -859 +864 @@ func (h *hull) runLinux(spec RunSpec) error {
+-			h.releaseUnbooted(spec.Name)
++			h.releaseUnbooted(spec.Name, lease)
+@@ -875 +880 @@ func (h *hull) runLinux(spec RunSpec) error {
+-			h.releaseUnbooted(spec.Name)
++			h.releaseUnbooted(spec.Name, lease)
+@@ -883 +888 @@ func (h *hull) runLinux(spec RunSpec) error {
+-		h.releaseUnbooted(spec.Name)
++		h.releaseUnbooted(spec.Name, lease)
+@@ -1639,4 +1644,5 @@ func (h *hull) replaceCmd(spec ExecSpec) (argv, env []string, err error) {
 -// Stop also stops the gateway of an isolated sandbox. That gateway serves
 -// this sandbox alone, so a stopped sandbox holding one is 28.7 MB and a socket
 -// spent on a VM that is not running -- a leak the shared gateway cannot have,
@@ -250,12 +284,12 @@ index 750f839..7c3ce21 100644
 +var ErrStopUnconfirmed = errors.New("sandbox stop was not confirmed")
 +
 +// Stop also stops the gateway that serves this isolated sandbox.
-@@ -1539,3 +1554,37 @@ func (h *hull) Stop(name string) error {
+@@ -1644,3 +1650,41 @@ func (h *hull) Stop(name string) error {
 -	err := h.quiet("stop", name, true)
 -	releaseGateway(name, err)
 -	return err
 +	if err := h.quiet("stop", name, true); err != nil {
-+		if h.releaseAbsentGateway(name, "") {
++		if h.releaseAbsentGateway(name, "", false) {
 +			return nil
 +		}
 +		return fmt.Errorf("%w: %w", ErrStopUnconfirmed, err)
@@ -270,7 +304,7 @@ index 750f839..7c3ce21 100644
 +// the exact instance is absent. A boot that still holds this gateway may not
 +// have created its hull record yet. Keep the lock across the check and release
 +// so a new boot cannot acquire a lease between them.
-+func (h *hull) releaseAbsentGateway(name, ownLease string) bool {
++func (h *hull) releaseAbsentGateway(name, ownLease string, releaseNetwork bool) bool {
 +	sock, err := isolatedSocket(name)
 +	if err != nil {
 +		// This directory has no usable path for the sandbox's gateway.
@@ -281,23 +315,27 @@ index 750f839..7c3ce21 100644
 +		return false
 +	}
 +	defer unlock()
-+	if bootsInFlight(sock, ownLease) || !h.instanceAbsent(name) {
++	if bootsInFlight(sock, ownLease) || !h.instanceAbsent(name) || !stopGatewayAt(sock) {
 +		return false
 +	}
-+	return stopGatewayAt(sock)
++	if releaseNetwork {
++		releaseGatewayIP(name)
++		releaseSandboxNet(name)
++	}
++	return true
 +}
 +
 +func (h *hull) instanceAbsent(name string) bool {
 +	_, stderr, err := inspectNetwork(h.bin, "inspect", name)
 +	var exit *exec.ExitError
 +	return errors.As(err, &exit) && exit.ExitCode() == 1 && stderr == "error: instance not found: "+name
-@@ -1921 +1970 @@ func (h *hull) onSharedGateway(sock string) bool {
+@@ -2026 +2070 @@ func (h *hull) onSharedGateway(sock string) bool {
 -func releaseGateway(name string, err error) {
 +func releaseGateway(name string, err error) bool {
-@@ -1923 +1972 @@ func releaseGateway(name string, err error) {
+@@ -2028 +2072 @@ func releaseGateway(name string, err error) {
 -		return
 +		return false
-@@ -1936 +1985 @@ func releaseGateway(name string, err error) {
+@@ -2041 +2085 @@ func releaseGateway(name string, err error) {
 -	shutDownGateway(name)
 +	return shutDownGateway(name)
 diff --git a/internal/runtime/hull_test.go b/internal/runtime/hull_test.go
@@ -455,10 +493,10 @@ index cdd1667..199a81c 100644
 +		}
 diff --git a/internal/wrap/desktop_history_test.go b/internal/wrap/desktop_history_test.go
 new file mode 100644
-index 0000000..cd1569d
+index 0000000..73d2ec9
 --- /dev/null
 +++ b/internal/wrap/desktop_history_test.go
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,87 @@
 +package wrap
 +
 +import (
@@ -470,6 +508,28 @@ index 0000000..cd1569d
 +	"github.com/brig-sh/brig/internal/creds"
 +	"github.com/brig-sh/brig/internal/verify"
 +)
++
++func TestDesktopGuestHomeIsPrivate(t *testing.T) {
++	state, err := filepath.EvalSymlinks(t.TempDir())
++	if err != nil {
++		t.Fatal(err)
++	}
++	session := Config{Workspace: filepath.Join(state, "project-homes", "a")}
++	workspace, err := session.openWorkspace()
++	if err != nil {
++		t.Fatal(err)
++	}
++	if err := workspace.Close(); err != nil {
++		t.Fatal(err)
++	}
++	home, err := os.Stat(session.Workspace)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if home.Mode().Perm()&0o077 != 0 {
++		t.Fatalf("project guest home permissions = %04o, want owner-only access", home.Mode().Perm())
++	}
++}
 +
 +func TestDesktopOfflineRetryPreservesRecordedHome(t *testing.T) {
 +	state, _ := isolateHome(t)
@@ -581,24 +641,24 @@ index 0000000..6553e35
 +	}
 +}
 diff --git a/internal/wrap/index.go b/internal/wrap/index.go
-index 62df565..f0d75df 100644
+index 6c38626..4f838d3 100644
 --- a/internal/wrap/index.go
 +++ b/internal/wrap/index.go
-@@ -610,2 +610,2 @@ func OtherRuntimeSessions(kind string) []OtherRuntimeSession {
+@@ -642,2 +642,2 @@ func OtherRuntimeSessions(kind string) []OtherRuntimeSession {
 -// PruneSessions drops every entry whose sandbox is not in the list of what the
 -// runtime has.
 +// PruneSessions drops stale runtime entries. A recorded Brig home can
 +// outlive its VM during a restart and stays owned until explicit removal.
-@@ -616,3 +616,2 @@ func OtherRuntimeSessions(kind string) []OtherRuntimeSession {
+@@ -648,3 +648,2 @@ func OtherRuntimeSessions(kind string) []OtherRuntimeSession {
 -// lost with a runtime that was reinstalled. The cost of being wrong is small
 -// in the direction that matters: a list that came back short prunes an entry
 -// that was still good, and the session pays one restart for it.
 +// lost with a runtime that was reinstalled. The absence of a VM does not
 +// establish that its guest home was removed.
-@@ -640 +639 @@ func PruneSessions(live []string) {
+@@ -672 +671 @@ func PruneSessions(live []string) {
 -		if !have[entry.Sandbox] {
 +		if !have[entry.Sandbox] && !entry.hasRecoverableHome() {
-@@ -650,0 +650,14 @@ func PruneSessions(live []string) {
+@@ -682,0 +682,14 @@ func PruneSessions(live []string) {
 +// A retry can recreate the VM. Dropping its only ownership record would let
 +// reapOrphanHome delete the previous guest state before that boot.
 +func (entry sessionEntry) hasRecoverableHome() bool {
@@ -613,11 +673,19 @@ index 62df565..f0d75df 100644
 +	return !os.IsNotExist(err)
 +}
 +
+diff --git a/internal/wrap/rootio.go b/internal/wrap/rootio.go
+index 6337b46..a5ab8ed 100644
+--- a/internal/wrap/rootio.go
++++ b/internal/wrap/rootio.go
+@@ -165 +165,2 @@ func (c *Config) openWorkspace() (*workspaceRoot, error) {
+-	if err := os.MkdirAll(c.Workspace, 0o755); err != nil {
++	// Tugboat mounts private guest state here and checks its mode before removal.
++	if err := os.MkdirAll(c.Workspace, 0o700); err != nil {
 diff --git a/internal/wrap/run.go b/internal/wrap/run.go
-index de37b4b..6096bbd 100644
+index 0e43597..386781c 100644
 --- a/internal/wrap/run.go
 +++ b/internal/wrap/run.go
-@@ -922,0 +923,5 @@ func (c *Config) Stop() error {
+@@ -1066,0 +1067,5 @@ func (c *Config) Stop() error {
 +	// Hull handles idempotent absence in its stop adapter. A stopped record
 +	// can still have an owned process that hull could not reap.
 +	if errors.Is(err, runtime.ErrStopUnconfirmed) {

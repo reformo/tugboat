@@ -94,17 +94,17 @@
     "header": "ghostty/vt.h"
   },
   "brig": {
-    "version": "v0.6.0",
-    "commit": "4aeb84f53628500f97ca361d430a25eff432e825",
+    "version": "v0.7.1",
+    "commit": "177c96b276a369e16d5f14c609f007062523a83f",
     "apiVersion": "brig.sh/v1alpha1",
     "runtime": "hull",
     "backend": "hvi",
     "hull": {
-      "version": "v0.2.0",
-      "commit": "d0eab08",
+      "version": "v0.3.2",
+      "commit": "a2312ae",
       "desktopBuild": "config/hull-compat.json"
     },
-    "fixtureDirectory": "tests/fixtures/brig/v0.5.2"
+    "fixtureDirectory": "tests/fixtures/brig/v0.7.1"
   },
   "scope": {
     "verified": [

@@ -1,10 +1,10 @@
 {
-  "variant": "tugboat-bundled-disk-tools-4",
-  "version": "v0.6.0",
-  "commit": "4aeb84f53628500f97ca361d430a25eff432e825",
-  "commitTime": "2026-11-20T12:15:27Z",
+  "variant": "tugboat-bundled-disk-tools-5",
+  "version": "v0.7.1",
+  "commit": "177c96b276a369e16d5f14c609f007062523a83f",
+  "commitTime": "2026-12-06T22:40:35Z",
   "source": {
-    "url": "https://codeload.github.com/brig-sh/brig/tar.gz/4aeb84f53628500f97ca361d430a25eff432e825",
-    "sha256": "dac0079cd91303d183e7dc6a44e67afb2dcc5c037c495f0c0af944459ad173c5"
+    "url": "https://codeload.github.com/brig-sh/brig/tar.gz/177c96b276a369e16d5f14c609f007062523a83f",
+    "sha256": "dbfc562b881e5a1e8195188fbffe29bd8c17dd66a3f6dba9736b4022d8902520"
   }
 }

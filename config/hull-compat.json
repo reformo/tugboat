@@ -1,11 +1,11 @@
 {
-  "variant": "brig-desktop-spaces-2",
-  "version": "v0.2.0",
-  "commit": "d0eab08061f56c0edd5f060109bbee35e19abe64",
-  "commitTime": "2026-11-19T05:56:14Z",
+  "variant": "brig-desktop-spaces-3",
+  "version": "v0.3.2",
+  "commit": "a2312ae76e00e2c596969a7ab0cfa3d3269abbe2",
+  "commitTime": "2026-12-06T18:22:45Z",
   "source": {
-    "url": "https://codeload.github.com/brig-sh/hull/tar.gz/d0eab08061f56c0edd5f060109bbee35e19abe64",
-    "sha256": "b436736e9c617a3b2cf653ec8c8916e6dd4c18302bc627906e7fe9e0cd98a3cf"
+    "url": "https://codeload.github.com/brig-sh/hull/tar.gz/a2312ae76e00e2c596969a7ab0cfa3d3269abbe2",
+    "sha256": "d98297e1869cce11077c4650e24265bd5c50112ce37372905220dc9e0cf6488c"
   },
   "go": {
     "version": "1.27.4",

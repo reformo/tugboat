@@ -52,10 +52,10 @@ index 0000000..f2bdd6f
 +    return nil
 +}
 diff --git a/cmd/hull/run.go b/cmd/hull/run.go
-index 3da9ecb..490c74a 100644
+index 0674861..6dec872 100644
 --- a/cmd/hull/run.go
 +++ b/cmd/hull/run.go
-@@ -764,0 +765,3 @@ func runInstance(ctx context.Context, cmd *cli.Command) error {
+@@ -783,0 +784,3 @@ func runInstance(ctx context.Context, cmd *cli.Command) error {
 +	if err := restoreTugboatUpper(instanceDir, instanceName, imageDigest, overlayBlock && vmmType == hypervisors.HviVmm); err != nil {
 +		return err
 +	}

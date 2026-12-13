@@ -48,7 +48,7 @@ esac
 
     fn plan(&self) -> Value {
         let fixture: Value = serde_json::from_str(include_str!(
-            "../../../tests/fixtures/brig/v0.5.2/ready.json"
+            "../../../tests/fixtures/brig/v0.7.1/ready.json"
         ))
         .unwrap();
         let mut plan: Value = serde_json::from_str(fixture["stdout"].as_str().unwrap()).unwrap();
@@ -165,6 +165,17 @@ fn checked_paths_keep_the_raw_plan_and_its_fingerprint_including_additive_fields
     assert_eq!(
         fixture.checked(&plan, Some(&fingerprint)).err().unwrap(),
         "The execution plan changed. Review it and start again."
+    );
+}
+
+#[test]
+fn brig_managed_mcp_servers_are_rejected_before_launch() {
+    let fixture = Fixture::new("mcp");
+    let mut plan = fixture.plan();
+    plan["data"]["mcp"] = json!([{"name":"docs","url":"https://mcp.example.com/mcp"}]);
+    assert_eq!(
+        fixture.checked(&plan, None).err().unwrap(),
+        "Tugboat project policies cannot attach Brig-managed MCP servers."
     );
 }
 

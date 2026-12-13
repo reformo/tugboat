@@ -233,7 +233,7 @@ fn compatible_class(record: &RequestUsage, next: &Tokens) -> bool {
     {
         return true;
     }
-    let known_threshold = rates.date == PRICING_DATE
+    let known_threshold = matches!(rates.date.as_str(), PRICING_DATE | "2026-11-17")
         || (rates.date == "2026-11-10" && record.model.as_deref() == Some("gpt-6.1-sol"));
     known_threshold && rates.long_context == (next.input > super::LONG_CONTEXT_THRESHOLD)
 }
@@ -1262,6 +1262,27 @@ mod tests {
                 .as_deref(),
             Some(TURN)
         );
+    }
+
+    #[test]
+    fn november_rates_still_allow_corrections_within_the_same_context_class() {
+        let mut saved = request(
+            "key".into(),
+            "2026-11-18T00:00:00Z".into(),
+            Some("gpt-6.2-astra".into()),
+            None,
+            Tokens::parse(&tokens(100, 1)).unwrap(),
+            false,
+        );
+        saved.rates.as_mut().unwrap().date = "2026-11-17".into();
+        assert!(compatible_class(
+            &saved,
+            &Tokens::parse(&tokens(272_000, 1)).unwrap()
+        ));
+        assert!(!compatible_class(
+            &saved,
+            &Tokens::parse(&tokens(272_001, 1)).unwrap()
+        ));
     }
 
     #[test]

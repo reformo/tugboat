@@ -1,7 +1,7 @@
 {
-  "capturedAt": "2026-11-19T20:21:28.013Z",
-  "brigVersion": "v0.5.2",
-  "brigCommit": "1c4962a25a9e563beee9fce13eecbe7f51809780",
+  "capturedAt": "2026-12-07T07:15:11.046Z",
+  "brigVersion": "v0.7.1",
+  "brigCommit": "177c96b276a369e16d5f14c609f007062523a83f",
   "apiVersion": "brig.sh/v1alpha1",
   "host": "darwin/arm64",
   "rootReplacement": "/fixture",
@@ -14,6 +14,6 @@
     "missing-brig"
   ],
   "profileSource": "src-tauri/profiles/tugboat-project.yaml",
-  "profileSha256": "ac81c25f778295a7e71c9b0c9d22bfe6f3e84665c39513000d07ded88e9e0466",
+  "profileSha256": "cf21303568030de87e45625dc4b52152085bca27ca53dbcb9af5836b3ea59950",
   "planScope": "Real Brig CLI with a disposable profile, policy, home, and runtime executable. No VM or account operation."
 }

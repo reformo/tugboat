@@ -4,11 +4,94 @@ use std::sync::{mpsc, Condvar, Mutex, OnceLock};
 use std::time::Duration;
 
 type EnvironmentScope = (String, EnvironmentId);
-static ACTIVE: OnceLock<Mutex<HashSet<EnvironmentScope>>> = OnceLock::new();
+static ACTIVE: OnceLock<Mutex<Operations>> = OnceLock::new();
 static IDLE: Condvar = Condvar::new();
 
-fn active() -> &'static Mutex<HashSet<EnvironmentScope>> {
+#[derive(Default)]
+struct Operations {
+    environments: HashSet<EnvironmentScope>,
+    store: StoreUse,
+}
+
+#[derive(Default)]
+enum StoreUse {
+    #[default]
+    Idle,
+    InUse(usize),
+    Maintaining,
+}
+
+impl Operations {
+    fn begin_maintenance(&mut self) -> Result<(), String> {
+        if !self.environments.is_empty() || !matches!(self.store, StoreUse::Idle) {
+            return Err("A project operation is still using storage. Wait and retry.".into());
+        }
+        self.store = StoreUse::Maintaining;
+        Ok(())
+    }
+
+    fn allow_environment(&self) -> Result<(), String> {
+        if matches!(self.store, StoreUse::Maintaining) {
+            return Err("Storage maintenance is in progress. Wait and retry.".into());
+        }
+        Ok(())
+    }
+
+    fn busy(&self) -> bool {
+        !self.environments.is_empty() || !matches!(self.store, StoreUse::Idle)
+    }
+}
+
+fn active() -> &'static Mutex<Operations> {
     ACTIVE.get_or_init(Default::default)
+}
+
+pub(crate) struct StoreMaintenance {
+    _lifecycle: crate::desktop::lifecycle::StorageMaintenance,
+}
+
+impl StoreMaintenance {
+    pub(crate) fn begin() -> Result<Self, String> {
+        let mut operations = active().lock().map_err(|error| error.to_string())?;
+        let lifecycle = crate::desktop::lifecycle::StorageMaintenance::begin()?;
+        operations.begin_maintenance()?;
+        Ok(Self { _lifecycle: lifecycle })
+    }
+}
+
+impl Drop for StoreMaintenance {
+    fn drop(&mut self) {
+        active().lock().unwrap_or_else(|error| error.into_inner()).store = StoreUse::Idle;
+        IDLE.notify_all();
+    }
+}
+
+pub(crate) struct StoreUser(());
+
+impl StoreUser {
+    pub(crate) fn begin() -> Result<Self, String> {
+        let mut operations = active().lock().map_err(|error| error.to_string())?;
+        if crate::desktop::lifecycle::is_closing() {
+            return Err("The app is closing.".into());
+        }
+        operations.allow_environment()?;
+        operations.store = match operations.store {
+            StoreUse::InUse(count) => StoreUse::InUse(count + 1),
+            _ => StoreUse::InUse(1),
+        };
+        Ok(Self(()))
+    }
+}
+
+impl Drop for StoreUser {
+    fn drop(&mut self) {
+        let mut operations = active().lock().unwrap_or_else(|error| error.into_inner());
+        operations.store = match operations.store {
+            StoreUse::InUse(count) if count > 1 => StoreUse::InUse(count - 1),
+            _ => StoreUse::Idle,
+        };
+        IDLE.notify_all();
+    }
 }
 
 pub(crate) struct EnvironmentOperation(EnvironmentScope);
@@ -20,7 +103,8 @@ impl EnvironmentOperation {
         if crate::desktop::lifecycle::is_closing() {
             return Err("The app is closing.".into());
         }
-        if !operations.insert(scope.clone()) {
+        operations.allow_environment()?;
+        if !operations.environments.insert(scope.clone()) {
             return Err(
                 "This environment operation is already in progress. Wait and retry.".into(),
             );
@@ -32,15 +116,16 @@ impl EnvironmentOperation {
         active()
             .lock()
             .unwrap_or_else(|error| error.into_inner())
+            .environments
             .contains(&(project_id.to_owned(), environment_id.clone()))
     }
 
     pub(crate) fn wait_for_idle(timeout: Duration) -> Result<(), String> {
         let operations = active().lock().map_err(|error| error.to_string())?;
         let (operations, _) = IDLE
-            .wait_timeout_while(operations, timeout, |active| !active.is_empty())
+            .wait_timeout_while(operations, timeout, |active| active.busy())
             .map_err(|error| error.to_string())?;
-        if !operations.is_empty() {
+        if operations.busy() {
             return Err(
                 "A project environment operation is still in progress. Retry closing the app."
                     .into(),
@@ -55,6 +140,7 @@ impl Drop for EnvironmentOperation {
         active()
             .lock()
             .unwrap_or_else(|error| error.into_inner())
+            .environments
             .remove(&self.0);
         IDLE.notify_all();
     }
@@ -147,6 +233,24 @@ impl Drop for PreparationRun {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn store_maintenance_excludes_pending_launches_agent_updates_and_other_applies() {
+        let mut operations = Operations::default();
+        let scope = ("project".into(), EnvironmentId::for_project("project"));
+        operations.environments.insert(scope.clone());
+        assert!(operations.begin_maintenance().is_err());
+        operations.environments.remove(&scope);
+        operations.store = StoreUse::InUse(2);
+        assert!(operations.begin_maintenance().is_err());
+        operations.store = StoreUse::Idle;
+        operations.begin_maintenance().unwrap();
+        assert!(operations.busy());
+        assert!(operations.allow_environment().is_err());
+        assert!(operations.begin_maintenance().is_err());
+        operations.store = StoreUse::Idle;
+        assert!(operations.allow_environment().is_ok());
+    }
     #[test]
     fn unpublished_starts_and_stops_share_admission_until_the_operation_returns() {
         let project = "gate-test";

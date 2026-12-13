@@ -20,7 +20,7 @@ use crate::environment::{boundaries, preparation};
 use crate::platform::host;
 use crate::projects::{operations, project_policy};
 use crate::providers::{provider_login, shared_chatgpt, shared_claude};
-use crate::storage::{data_location, records_watch};
+use crate::storage::{data_location, maintenance, records_watch};
 use tauri::{AppHandle, Manager, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
 
@@ -121,6 +121,8 @@ fn main() {
         .manage(shared_chatgpt::SharedChatgpt::default())
         .manage(shared_claude::SharedClaude::default())
         .manage(provider_login::ProviderLogins::default())
+        .manage(maintenance::Maintenance::default())
+        .manage(maintenance::scan::Scan::default())
         .manage(agent_sessions::Accounts::default())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
@@ -139,6 +141,11 @@ fn main() {
             data_location::change_storage_location,
             data_location::cancel_storage_move,
             data_location::restart_for_storage_change,
+            maintenance::scan::storage_scan,
+            maintenance::scan::cancel_storage_scan,
+            maintenance::storage_preview,
+            maintenance::cancel_storage_preview,
+            maintenance::storage_apply,
             projects::register_project,
             projects::recent_projects,
             projects::rescan_projects,

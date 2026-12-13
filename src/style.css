@@ -477,6 +477,17 @@ main:has(> .settings-dialog:not([hidden])) > .project-settings-backdrop { displa
 .app-settings-row > :first-child p { color: var(--secondary); }
 .app-settings-row + .support-text { margin-top: 10px; }
 .app-settings-row .action-row { margin: 0; }
+.storage-panel { overflow-wrap: anywhere; }
+.storage-values { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 16px; margin: 12px 0; }
+.storage-values dt { color: var(--secondary); }
+.storage-values dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
+.storage-panel p + p { margin-top: 6px; }
+.storage-panel details { margin-top: 10px; }
+.storage-panel summary { cursor: pointer; }
+.storage-items { margin: 8px 0; padding-inline-start: 20px; }
+.storage-items li + li { margin-top: 4px; }
+.storage-installation-fields { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 0 12px; }
+.storage-installation-fields select { min-width: 0; width: 100%; }
 #app-updates-status { text-align: right; }
 .settings-panel > .group-title { margin-top: 28px; }
 .settings-panel > .pane-description + .group-title { margin-top: 0; }

@@ -24,7 +24,7 @@ impl Fixture {
         let binary = root.join("brig");
         fs::write(
             &binary,
-            include_str!("../../../../tests/fixtures/brig/v0.5.2/project-preview.sh"),
+            include_str!("../../../../tests/fixtures/brig/v0.7.1/project-preview.sh"),
         )
         .unwrap();
         fs::set_permissions(&binary, fs::Permissions::from_mode(0o700)).unwrap();

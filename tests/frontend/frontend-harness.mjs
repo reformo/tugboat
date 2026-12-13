@@ -127,7 +127,7 @@ async function interfaceHarness(overrides = {}, configureDom = () => {}) {
     if (['open_project', 'register_project'].includes(command) && result) selectedFixture = result;
     return result;
   };
-  const context = vm.createContext({ document: dom.window.document, console, ResizeObserver: class { constructor(callback) { resizeTerminal = callback; } observe() {} }, setTimeout, clearTimeout });
+  const context = vm.createContext({ document: dom.window.document, crypto: dom.window.crypto, console, ResizeObserver: class { constructor(callback) { resizeTerminal = callback; } observe() {} }, setTimeout, clearTimeout });
   const core = new vm.SyntheticModule(['invoke'], function() { this.setExport('invoke', invoke); }, { context });
   const events = new vm.SyntheticModule(['listen'], function() { this.setExport('listen', async (event, callback) => {
     const previous = listeners.get(event);

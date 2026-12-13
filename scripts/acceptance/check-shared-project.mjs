@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -22,11 +22,14 @@ const profile = 'tugboat-project-proof';
 const reference = `${profile}@proof`;
 const sandbox = `brig-${profile}-proof`;
 const keep = process.argv.slice(2).join(' ') === '--keep';
-assert.ok(process.argv.length === 2 || keep, 'Usage: node check-shared-project.mjs [--keep]');
+const storageProof = process.argv.slice(2).join(' ') === '--storage-proof';
+assert.ok(process.argv.length === 2 || keep || storageProof, 'Usage: node check-shared-project.mjs [--keep|--storage-proof]');
 assert.equal(`${process.platform}/${process.arch}`, 'darwin/arm64');
 for (const tool of ['brig', 'hull', 'cosign']) fs.accessSync(path.join(runtime, tool), fs.constants.X_OK);
 
 const root = fs.mkdtempSync('/private/tmp/tgp1.');
+assert.equal(fs.realpathSync(root), root);
+assert.equal(fs.statSync(root).mode & 0o777, 0o700);
 const project = path.join(root, 'sample project');
 const runner = path.join(root, 'run');
 const evidence = path.join(root, 'evidence.json');
@@ -94,6 +97,53 @@ async function boot() {
   return (await guest('cat', '/proc/sys/kernel/random/boot_id')).stdout.trim();
 }
 
+async function verifyStorage(bootId, home, versions) {
+  const mount = path.join(root, 'home/.hull/store');
+  const image = path.join(root, 'home/.hull/hull-store.sparseimage');
+  const verifyPaths = () => {
+    for (const target of [mount, image, home, project]) assert.equal(fs.realpathSync(target), target);
+    assert.equal(fs.statSync(image).dev, fs.statSync(root).dev);
+    assert.notEqual(fs.statSync(image).dev, fs.statSync(mount).dev);
+    assert.equal(fs.readFileSync(path.join(mount, '.case-sensitive-apfs'), 'utf8'), 'case-sensitive APFS\n');
+  };
+  verifyPaths();
+  const sentinel = path.join(mount, 'storage-proof-payload');
+  const file = fs.openSync(sentinel, 'wx', 0o600);
+  try {
+    for (let block = 0; block < 96; block++) fs.writeSync(file, randomBytes(1024 * 1024));
+    fs.fsyncSync(file);
+  } finally { fs.closeSync(file); }
+  fs.unlinkSync(sentinel);
+  const busy = await run(runner, ['hull', 'store', 'compact']);
+  assert.notEqual(busy.status, 0);
+  assert.match(busy.stderr, /cannot compact while/);
+  await brig(['stop', reference]);
+  verifyPaths();
+  const protectedFiles = [
+    path.join(project, 'README.md'),
+    path.join(home, '.codex/sessions/storage-proof.jsonl'),
+    path.join(home, '.claude/projects/storage-proof.jsonl'),
+  ];
+  for (const [index, target] of protectedFiles.slice(1).entries()) {
+    fs.mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
+    assert.equal(fs.realpathSync(path.dirname(target)), path.dirname(target));
+    fs.writeFileSync(target, JSON.stringify({ sessionId: `synthetic-${index}` }) + '\n', { flag: 'wx', mode: 0o600 });
+  }
+  const hashes = () => protectedFiles.map(target => createHash('sha256').update(fs.readFileSync(target)).digest('hex'));
+  const originalHashes = hashes();
+  const allocated = () => fs.statSync(image).blocks * 512;
+  const before = allocated();
+  await checked(runner, ['hull', 'store', 'compact'], 300_000);
+  const after = allocated();
+  assert.ok(after < before, `Expected positive recovery, got ${before} to ${after} bytes.`);
+  check('Shared store allocation after compaction', { before, after, reclaimed: before - after });
+  assert.notEqual(await boot(), bootId);
+  assert.equal((await guest(codex, '--version')).stdout.trim(), versions.codexVersion);
+  assert.equal((await guest('claude', '--version')).stdout.trim(), versions.claudeVersion);
+  assert.deepEqual(hashes(), originalHashes);
+  check('Both agents restart after compaction with both transcript hashes intact', versions);
+}
+
 try {
   const version = await json(['version'], 'Version');
   assert.equal(version.version, brigVersion);
@@ -113,11 +163,13 @@ try {
   assert.equal(plan.home.guest, '/root');
   check('Isolated plan and project mount', plan);
 
-  const untrusted = await run(runner, ['brig', 'run', '-d', '--image', 'docker.io/library/ubuntu:24.04', ...runArguments]);
-  assert.equal(untrusted.status, 5);
-  assert.match(untrusted.stderr, /refusing to boot image.*BRIG_VERIFY=require/);
-  assert.deepEqual((await json(['ls'], 'SandboxList')).sandboxes, []);
-  check('Untrusted image refused without a boot', untrusted.status);
+  if (!storageProof) {
+    const untrusted = await run(runner, ['brig', 'run', '-d', '--image', 'docker.io/library/ubuntu:24.04', ...runArguments]);
+    assert.equal(untrusted.status, 5);
+    assert.match(untrusted.stderr, /refusing to boot image.*BRIG_VERIFY=require/);
+    assert.deepEqual((await json(['ls'], 'SandboxList')).sandboxes, []);
+    check('Untrusted image refused without a boot', untrusted.status);
+  }
 
   const bootId = await boot();
   check('Signed image and boot assets accepted', { image: plan.image.ref, bootId, version });
@@ -143,6 +195,10 @@ try {
   assert.match(claudeVersion, /^\d+\.\d+\.\d+ \(Claude Code\)$/);
   check('Both verified executables run on one guest', { codexVersion, claudeVersion, codexDigest: localDigest });
 
+  if (storageProof) {
+    await verifyStorage(bootId, expectedHome, { codexVersion, claudeVersion });
+    report.result = 'storage-proof-passed';
+  } else {
   const layout = await guest('sh', '-ec', 'test "$PWD" = "$BRIG_PROJECT"; uname -sm; findmnt -n -o SOURCE,FSTYPE -T "$BRIG_PROJECT"; stat -f -c %T "$CLAUDE_CONFIG_DIR"; test ! -e "$1"', 'phase1', evidence);
   assert.equal(layout.stdout.trim(), 'Linux aarch64\nshare1 virtiofs\ntmpfs');
   check('Guest mount and private host boundary', layout.stdout.trim());
@@ -183,6 +239,7 @@ try {
   assert.equal((await json(['info', reference], 'Info')).workspace, expectedHome);
   check('Restart kept the project and cleared the Claude access copy', reference);
   report.result = 'infrastructure-passed';
+  }
 } catch (error) {
   report.result = 'failed';
   report.error = error.message;

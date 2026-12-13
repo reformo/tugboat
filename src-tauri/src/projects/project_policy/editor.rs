@@ -45,7 +45,7 @@ impl PolicyEditor {
             .duration_since(UNIX_EPOCH)
             .map_err(|error| error.to_string())?
             .as_nanos();
-        // Brig v0.5.2 splits EDITOR with strings.Fields. Use a private, space-free path.
+        // Brig splits EDITOR with strings.Fields. Use a private, space-free path.
         let directory = PathBuf::from(format!(
             "/private/tmp/brig-desktop-policy-{}-{nonce}",
             std::process::id()

@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashSet};
 
-pub const PRICING_DATE: &str = "2026-11-17";
+pub const PRICING_DATE: &str = "2026-12-12";
 const LONG_CONTEXT_THRESHOLD: u64 = 272_000;
 pub const PRICING_SOURCE: &str = "https://developers.openai.com/api/docs/pricing";
 pub const PARSER_VERSION: u32 = 4;
@@ -156,12 +156,15 @@ pub struct RateSnapshot {
 
 fn rates(model: &str, tier: Option<&str>, input: u64, at: &str) -> Option<RateSnapshot> {
     let base = match model {
-        "gpt-6.2-astra" => (8.0, 0.4, 40.0),
+        "gpt-6.3-astra" | "gpt-6.2-astra" => (8.0, 0.4, 40.0),
         "gpt-6.2-sol" | "gpt-6.1-sol" => (2.0, 0.1, 10.0),
         "gpt-6-sol" => (2.0, 0.2, 10.0),
         "gpt-6.1-terra" => (1.0, 0.05, 5.0),
         "gpt-6-astra" => (10.0, 1.0, 50.0),
         "gpt-6-luna" => (0.1, 0.01, 0.5),
+        "gpt-5.6-sol" => (5.0, 0.5, 30.0),
+        "gpt-5.6-terra" => (2.0, 0.2, 12.0),
+        "gpt-5.6-luna" => (0.2, 0.02, 1.2),
         _ => return None,
     };
     let multiplier = tier_multiplier(model, tier.unwrap_or("standard"), at)?;
@@ -187,7 +190,7 @@ fn tier_multiplier(model: &str, tier: &str, at: &str) -> Option<f64> {
         "standard" | "default" | "auto" => 1.0,
         "priority" | "fast" => 2.0,
         "batch" => 0.5,
-        "flex" if !matches!(model, "gpt-6.2-astra" | "gpt-6.2-sol") => 0.5,
+        "flex" if !matches!(model, "gpt-6.3-astra" | "gpt-6.2-astra" | "gpt-6.2-sol") => 0.5,
         "ultrafast" if matches!(model, "gpt-6.2-astra" | "gpt-6.2-sol") => {
             // March 1 at midnight Pacific time is 08:00 UTC.
             let cutoff = chrono::DateTime::parse_from_rfc3339("2027-03-01T08:00:00Z").ok()?;
@@ -717,11 +720,15 @@ mod tests {
         );
     }
     #[test]
-    fn gpt_62_requests_use_published_cache_context_and_speed_rates() {
-        for (model, expected) in [("gpt-6.2-astra", 12.488), ("gpt-6.2-sol", 3.122)] {
+    fn astra_and_sol_requests_use_published_cache_context_and_speed_rates() {
+        for (model, expected) in [
+            ("gpt-6.3-astra", 12.488),
+            ("gpt-6.2-astra", 12.488),
+            ("gpt-6.2-sol", 3.122),
+        ] {
             let record = request(
                 "k".into(),
-                "2026-11-17T12:00:00Z".into(),
+                "2026-12-12T12:00:00Z".into(),
                 Some(model.into()),
                 Some("fast"),
                 Tokens {
@@ -739,7 +746,7 @@ mod tests {
             assert!(!record.rates.unwrap().long_context);
         }
 
-        let long = rates("gpt-6.2-astra", Some("batch"), 272_001, "now").unwrap();
+        let long = rates("gpt-6.3-astra", Some("batch"), 272_001, "now").unwrap();
         assert!(long.long_context);
         assert_eq!(
             (
@@ -752,6 +759,9 @@ mod tests {
             (8.0, 0.4, 10.0, 20.0, 30.0)
         );
 
+        for tier in ["flex", "ultrafast"] {
+            assert!(rates("gpt-6.3-astra", Some(tier), 1, "2026-12-12T12:00:00Z").is_none());
+        }
         for (at, expected) in [
             ("2027-03-01T07:59:59Z", Some(30.0)),
             ("2027-03-01T08:00:00Z", Some(60.0)),
@@ -761,6 +771,27 @@ mod tests {
                 rates("gpt-6.2-sol", Some("ultrafast"), 272_000, at).map(|rate| rate.output),
                 expected
             );
+        }
+    }
+
+    #[test]
+    fn gpt_56_models_keep_api_prices_for_older_chats() {
+        for (model, input, cached, output) in [
+            ("gpt-5.6-sol", 5.0, 0.50, 30.0),
+            ("gpt-5.6-terra", 2.0, 0.20, 12.0),
+            ("gpt-5.6-luna", 0.20, 0.02, 1.20),
+        ] {
+            let rate = rates(model, None, 272_000, "now").unwrap();
+            assert_eq!(
+                (rate.input, rate.cached, rate.output),
+                (input, cached, output)
+            );
+            let long = rates(model, Some("batch"), 272_001, "now").unwrap();
+            assert_eq!(
+                (long.input, long.cached, long.output),
+                (input, cached, output * 0.75)
+            );
+            assert!(rates(model, Some("ultrafast"), 1, "2026-12-12T00:00:00Z").is_none());
         }
     }
 

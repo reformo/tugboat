@@ -19,7 +19,7 @@ test('Settings groups its sections and returns focus to the opening control', as
   assert.equal(dialog.hasAttribute('inert'), false);
   assert.equal(document.activeElement, harness.element('settings-heading'));
   const menu = [...harness.element('settings-tabs').querySelectorAll('button')].map(button => button.textContent);
-  assert.deepEqual(menu, ['General', 'Accounts', 'New projects', 'System']);
+  assert.deepEqual(menu, ['General', 'Accounts', 'New projects', 'Storage', 'System']);
   assert.equal(harness.element('settings-tab-general').getAttribute('aria-current'), 'true');
   assert.equal(harness.element('settings-panel-general').hidden, false);
   assert.equal(harness.element('settings-project-tabs').hidden, true);

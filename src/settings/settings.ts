@@ -5,6 +5,7 @@ import { FormState } from '../ui/form-state';
 import { renderWorkspaceStatus, setWorkspaceStatus } from '../app/workspace-status';
 import { createStore } from 'zustand/vanilla';
 import { currentFieldValue, hostLines, initialProjectDefaults, initializeProjectDefaults, limitDefaultReasoning, projectDefaultFields, readProjectDefaults, showFieldValue, type ProjectDefaults } from './project-defaults';
+import { initializeStorage } from './storage';
 
 interface AgentDefaults { profile: string; allowedHosts: string[] }
 
@@ -27,7 +28,8 @@ interface TelemetryStatus { recorded: string | null; effective: string; message:
 function input(id: string): HTMLInputElement { return document.getElementById(id) as HTMLInputElement; }
 function select(id: string): HTMLSelectElement { return document.getElementById(id) as HTMLSelectElement; }
 
-export type SettingsSection = 'general' | 'providers' | 'brig' | 'system-checks' | 'resources' | 'network' | 'agents';
+export type SettingsSection = 'general' | 'providers' | 'brig' | 'system-checks' | 'resources' | 'network' | 'agents' | 'storage';
+let storage: ReturnType<typeof initializeStorage>;
 
 export function selectSettingsTab(name: SettingsSection): void {
   const view = document.getElementById('settings-view')!;
@@ -43,10 +45,12 @@ export function selectSettingsTab(name: SettingsSection): void {
   }
   if (changed) view.querySelector('.settings-dialog-panes')!.scrollTop = 0;
   document.getElementById('settings-form-footer')!.hidden = !panel.closest('form');
+  storage.setVisible(name === 'storage');
   renderWorkspaceStatus();
 }
 
 export function initializeSettingsTabs(): void {
+  storage = initializeStorage();
   for (const tab of document.querySelectorAll<HTMLButtonElement>('#settings-view [data-settings-section]')) {
     tab.addEventListener('click', () => { selectSettingsTab(tab.dataset.settingsSection as SettingsSection); });
   }

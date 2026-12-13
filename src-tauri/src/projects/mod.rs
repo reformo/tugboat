@@ -450,8 +450,19 @@ impl Registry {
         let Some(bytes) = storage::read_regular_bytes(file)? else {
             return Ok(RegistryRead::Current(Self::default()));
         };
+        Self::decode(&bytes)
+    }
+
+    pub(crate) fn from_inventory(bytes: &[u8]) -> Result<Self, String> {
+        match Self::decode(bytes)? {
+            RegistryRead::Current(registry) => Ok(registry),
+            RegistryRead::ResetRequired => Err(RESET_REQUIRED.into()),
+        }
+    }
+
+    fn decode(bytes: &[u8]) -> Result<RegistryRead, String> {
         let raw: serde_json::Value =
-            serde_json::from_slice(&bytes).map_err(|_| "Could not read the saved projects.")?;
+            serde_json::from_slice(bytes).map_err(|_| "Could not read the saved projects.")?;
         if matches!(raw["schemaVersion"].as_u64(), Some(1 | 2)) {
             return Ok(RegistryRead::ResetRequired);
         }

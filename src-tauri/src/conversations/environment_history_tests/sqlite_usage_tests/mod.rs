@@ -367,8 +367,8 @@ fn sql_public_contracts_match_both_agents_and_three_claude_fixtures() {
             value(&offline_expected),
             "{name} offline"
         );
-        assert_eq!(expected.pricing_date, "2026-11-17");
-        assert_eq!(expected.anthropic_pricing_date, "2026-11-17");
+        assert_eq!(expected.pricing_date, "2026-12-12");
+        assert_eq!(expected.anthropic_pricing_date, "2026-12-12");
         if name == "main" {
             assert_eq!(expected.usage.requests, 5);
             assert_eq!(expected.usage.total, 82_948);
