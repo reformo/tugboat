@@ -3,14 +3,19 @@ use crate::{
     storage,
 };
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::fs::{self, DirBuilder};
 use std::os::unix::fs::DirBuilderExt;
 use std::path::Path;
 
 const DOCUMENT: &[u8] = include_bytes!("../../profiles/tugboat-project.yaml");
+// The pre-0.7.0 bundle differs only in the comment naming Brig 0.5.2.
+const PREVIOUS_PROFILE_SHA256: &str =
+    "ac81c25f778295a7e71c9b0c9d22bfe6f3e84665c39513000d07ded88e9e0466";
 
 enum ProfileState {
     Absent,
+    PreviousBundle,
     Verified,
     Changed,
 }
@@ -20,13 +25,16 @@ impl ProfileState {
         match storage::read_regular_bytes(file)? {
             None => Ok(Self::Absent),
             Some(bytes) if bytes == expected => Ok(Self::Verified),
+            Some(bytes) if crate::hash::hex(Sha256::digest(&bytes)) == PREVIOUS_PROFILE_SHA256 => {
+                Ok(Self::PreviousBundle)
+            }
             Some(_) => Ok(Self::Changed),
         }
     }
 
     fn install(self, file: &Path, document: &[u8]) -> Result<(), String> {
         match self {
-            Self::Absent => storage::write_bytes(file, document),
+            Self::Absent | Self::PreviousBundle => storage::write_bytes(file, document),
             Self::Verified => Ok(()),
             Self::Changed => Err("The managed Tugboat profile changed. Restore the bundled profile before preparing this environment.".into()),
         }
@@ -108,6 +116,30 @@ mod tests {
         ffi::OsStrExt,
         fs::{symlink, PermissionsExt},
     };
+
+    #[test]
+    fn setup_upgrades_only_the_unmodified_pre_0_7_profile() {
+        let root =
+            std::env::temp_dir().join(format!("tugboat-profile-upgrade-{}", std::process::id()));
+        fs::create_dir(&root).unwrap();
+        let file = root.join("tugboat-project.yaml");
+        let previous = include_str!("../../profiles/tugboat-project.yaml").replacen(
+            "# Brig accepts",
+            "# Brig 0.5.2 accepts",
+            1,
+        );
+        assert_ne!(previous.as_bytes(), DOCUMENT);
+        let edited = previous.replace("network: isolated", "network: public");
+        fs::write(&file, &edited).unwrap();
+        assert!(install(&root).unwrap_err().contains("changed"));
+        assert_eq!(fs::read(&file).unwrap(), edited.as_bytes());
+
+        fs::write(&file, previous).unwrap();
+        install(&root).unwrap();
+        assert_eq!(fs::read(&file).unwrap(), DOCUMENT);
+        install(&root).unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn managed_profile_is_private_and_changed_contents_are_preserved() {

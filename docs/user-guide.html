@@ -439,6 +439,8 @@
         <dd>Choose a directory your Mac account can read and write. Check the folder name for tabs, line breaks, or quotation marks if mounting fails. Spaces are supported by the bundled runtime. Keep private Tugboat records outside both the project and the guest home.</dd>
         <dt>Setup reports that a Brig session already uses the reserved name</dt>
         <dd>Check the Brig reference in <strong>Project settings</strong>. Resolve the name conflict with the owner of the existing session. Select <strong>Retry setup</strong> after resolving it.</dd>
+        <dt>“The managed Tugboat profile changed”</dt>
+        <dd>Setup automatically updates the original profile from releases before 0.7.0. Tugboat preserves other changes. If the message persists, review <code>profiles/tugboat-project.yaml</code> in the <a href="#records">records folder</a>. This file applies to all projects. To restore the bundled profile, quit Tugboat. Move only that file to a safe backup location. Open Tugboat again. Select <strong>Retry setup</strong> if prompted.</dd>
         <dt>Setup refuses a changed plan</dt>
         <dd>Open <strong>Project settings</strong>. Confirm its folder and Brig reference. Read the current policy if it changed. Reattach a detached policy and use <strong>Refresh plan</strong> or <strong>Retry setup</strong>.</dd>
         <dt>Setup reports unexpected policies for the session</dt>
