@@ -19,6 +19,10 @@ const REVIEW_LIFETIME: Duration = Duration::from_secs(180);
 )]
 pub(crate) enum Action {
     CompactStore,
+    RemoveGuest {
+        sandbox: String,
+        reference: Option<String>,
+    },
     RemoveInstallations {
         project_id: String,
         environment_id: EnvironmentId,

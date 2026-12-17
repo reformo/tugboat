@@ -4,7 +4,7 @@ import { setBusy, setLoading } from '../ui/loading';
 import { FormState } from '../ui/form-state';
 import { renderWorkspaceStatus, setWorkspaceStatus } from '../app/workspace-status';
 import { createStore } from 'zustand/vanilla';
-import { currentFieldValue, hostLines, initialProjectDefaults, initializeProjectDefaults, limitDefaultReasoning, projectDefaultFields, readProjectDefaults, showFieldValue, type ProjectDefaults } from './project-defaults';
+import { currentFieldValue, hostLines, initialProjectDefaults, initializeProjectDefaults, projectDefaultFields, readProjectDefaults, refreshDefaultCodexOptions, showFieldValue, type ProjectDefaults } from './project-defaults';
 import { initializeStorage } from './storage';
 
 interface AgentDefaults { profile: string; allowedHosts: string[] }
@@ -82,7 +82,7 @@ function renderSettings(settings: Settings, previous: Settings | null): void {
     if (original && currentFieldValue(id) !== original[id]) continue;
     showFieldValue(id, value);
   }
-  limitDefaultReasoning();
+  refreshDefaultCodexOptions();
 }
 
 export async function initializeSettings(): Promise<void> {

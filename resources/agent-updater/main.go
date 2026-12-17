@@ -126,14 +126,11 @@ func (u updater) execute(mode, file string) (status, error) {
 			return status{}, err
 		}
 		historyFile := file + ".installations"
-		history, err := u.readHistory(historyFile)
+		history, recovered, err := u.readHistory(historyFile)
 		if err != nil {
 			return status{}, err
 		}
-		if history.Pending != nil {
-			if err := u.reconcileActivation(&history); err != nil {
-				return status{}, err
-			}
+		if recovered {
 			if err := saveHistory(historyFile, history); err != nil {
 				return status{}, err
 			}

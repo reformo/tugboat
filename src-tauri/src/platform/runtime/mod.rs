@@ -115,8 +115,13 @@ pub(crate) fn require_storage_maintenance() -> Result<(), String> {
     let expected = crate::hash::hex(Sha256::digest(include_bytes!(
         "../../../../resources/runtime/hull-spaces.patch"
     )));
-    if manifest["hull"]["patchSha256"].as_str() != Some(expected.as_str()) {
-        return Err("Storage maintenance requires the current bundled Hull tools.".into());
+    let brig = crate::hash::hex(Sha256::digest(include_bytes!(
+        "../../../../resources/runtime/brig-disk-tools.patch"
+    )));
+    if manifest["hull"]["patchSha256"].as_str() != Some(expected.as_str())
+        || manifest["brig"]["patchSha256"].as_str() != Some(brig.as_str())
+    {
+        return Err("Storage maintenance requires the current bundled Brig and Hull tools.".into());
     }
     Ok(())
 }

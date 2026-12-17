@@ -168,16 +168,9 @@ func cleanupLink(home *os.Root, agent string) (string, directoryIdentity, error)
 
 func (u updater) reviewCleanup(file string) (cleanupReview, installationHistory, error) {
 	review := cleanupReview{Candidates: []cleanupItem{}, Protected: []cleanupItem{}}
-	history, err := u.readHistory(file)
+	history, _, err := u.readHistory(file)
 	if err != nil {
 		return review, history, err
-	}
-	if history.Pending != nil {
-		// Read-only recovery. The updater commits this same transition on the
-		// next startup, or an approved cleanup commits it before mutating.
-		if err := u.reconcileActivation(&history); err != nil {
-			return review, history, err
-		}
 	}
 	if err := u.reconcileRemoval(file, &history, &review); err != nil {
 		return review, history, err

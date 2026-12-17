@@ -1,24 +1,24 @@
 {
   "schemaVersion": 1,
   "brig": {
-    "version": "v0.7.1",
-    "url": "https://github.com/brig-sh/brig/releases/download/v0.7.1/brig-0.7.1-darwin-arm64.tar.gz",
-    "sha256": "5ea87de032c6bba042311b76e1a2834bc4f1b3551c275748740219e612653bc2",
-    "signer": "https://github.com/brig-sh/brig/.github/workflows/release.yml@refs/tags/v0.7.1",
-    "sbomSha256": "42b4c77b9541c1e8e4811e06bc914f36b3d97afbee1acb68552da48881919bc5"
+    "version": "v0.7.5",
+    "url": "https://github.com/brig-sh/brig/releases/download/v0.7.5/brig-0.7.5-darwin-arm64.tar.gz",
+    "sha256": "83f9b5c46577e2665a52f15ae8e848ec5626269f8e55e125906d83f10272ad7e",
+    "signer": "https://github.com/brig-sh/brig/.github/workflows/release.yml@refs/tags/v0.7.5",
+    "sbomSha256": "717cc900e888bb4394197d3b1a30e18f747d0340c00b57482d9637417c2a0c27"
   },
   "hull": {
-    "version": "v0.3.2",
-    "url": "https://github.com/brig-sh/hull/releases/download/v0.3.2/hull-0.3.2-arm64.tar.gz",
-    "sha256": "4f4877887c5fa9f418c36ab87ea95109db5f531ab420038cc6d57d3cc0834742",
-    "signer": "https://github.com/brig-sh/hull/.github/workflows/release.yml@refs/tags/v0.3.2",
-    "sbomSha256": "ad8a23880a77f7ce4b27f3e35e73648c7f64cd9e44814d9a56b2c27dbce9d84c",
-    "hviLicenseUrl": "https://raw.githubusercontent.com/brig-sh/hvi-vmm/v0.1.0-rc.5/LICENSE",
+    "version": "v0.3.3",
+    "url": "https://github.com/brig-sh/hull/releases/download/v0.3.3/hull-0.3.3-arm64.tar.gz",
+    "sha256": "5bcf0bbf6c38a827585384af437a04d29a567d028eb012031e997828fa5696db",
+    "signer": "https://github.com/brig-sh/hull/.github/workflows/release.yml@refs/tags/v0.3.3",
+    "sbomSha256": "ecb0ea7edce0038ef75f078747a7915df8e59567efa3353239365f944639c2ff",
+    "hviLicenseUrl": "https://raw.githubusercontent.com/brig-sh/hvi-vmm/v0.1.0-rc.6/LICENSE",
     "hviLicenseSha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
   },
   "cosign": {
-    "version": "v3.1.5",
-    "url": "https://github.com/sigstore/cosign/releases/download/v3.1.5/cosign-darwin-arm64",
-    "sha256": "35cfceffe68448019f75bcbb2c470045ee2f4264cf5ad6d564f08f327f97d13f"
+    "version": "v3.1.6",
+    "url": "https://github.com/sigstore/cosign/releases/download/v3.1.6/cosign-darwin-arm64",
+    "sha256": "0ce6045c42e9f21427b3a8b70d54b130ca35cdd88a38358cc303fc6fec7366ba"
   }
 }

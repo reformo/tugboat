@@ -909,7 +909,7 @@ mod tests {
     #[test]
     fn plan_snapshot_ignores_inspection_prose_but_covers_execution_fields() {
         let fixture: Value = serde_json::from_str(include_str!(
-            "../../../tests/fixtures/brig/v0.7.1/ready.json"
+            "../../../tests/fixtures/brig/v0.7.5/ready.json"
         ))
         .unwrap();
         let mut plan: Value = serde_json::from_str(fixture["stdout"].as_str().unwrap()).unwrap();

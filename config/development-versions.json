@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "verifiedAt": "2026-11-25T09:08:40.466Z",
+  "verifiedAt": "2026-12-17T10:41:44Z",
   "target": {
     "os": "macos",
     "minimumVersion": "15.0",
@@ -9,19 +9,19 @@
     "architecture": "arm64"
   },
   "frontend": {
-    "node": "26.13.1",
+    "node": "26.15.0",
     "npm": "12.2.3",
     "cli": {
-      "version": "2.12.6",
-      "integrity": "sha512-/cOeQgqq8PBDPODOjjT0YHs4qxKCHcQMWMiBm4rLM3JNr9mZE+PHNKOK4zAkhIUtYMNL/0fweW48VNvzD1AbqA=="
+      "version": "2.13.1",
+      "integrity": "sha512-vWZwWKQonYVj82KWxLXXfY4v6wao53t+yFaDvwe+widsox7UJ2yJlzM/RKPFRyjNABkg9RTG6m7QprmZuyHk7g=="
     },
     "api": {
-      "version": "2.12.5",
-      "integrity": "sha512-G9QIMt5fzED+aS4QhVK3w1HWLKpLIwH/MnpCr9z1ugGEHnS2ORmqrLkc0uALOjRK4qXJy+4Yiw8LDl/KicC1Hg=="
+      "version": "2.13.0",
+      "integrity": "sha512-O0uLpOZcFxbHMtkSv8sE6WNTuoUu4pOHtKQn0R6GPAFNJaOgaFa+LrR3emw1jRWA9ebVC8PZUS3Q2p881yFNrA=="
     },
     "vite": {
-      "version": "8.3.8",
-      "integrity": "sha512-LzOn3h9rG/0vhLdXrV4yJ4QFA9eEoqCl+Yx+kGJd7aB9w6nfNgVHKSYwLPZUHrz4ZGa+t+kXjV9itvcHDLQouA=="
+      "version": "8.4.4",
+      "integrity": "sha512-UTXAyqEBRcwJNo562rfFirbxBDHRJg7RbYGBdSDsBp+UyZQqc3aOX39Mi0ga4gPT8T0/9w8lMTaDC/RTaJO+RQ=="
     },
     "typescript": {
       "version": "7.0.2",
@@ -39,35 +39,35 @@
     }
   },
   "rust": {
-    "compiler": "1.100.0",
-    "cargo": "1.100.0",
-    "distribution": "Homebrew",
+    "compiler": "1.100.1",
+    "cargo": "1.100.1",
+    "distribution": "Rust project",
     "tauri": {
-      "version": "2.12.7",
-      "rustVersion": "1.90",
-      "checksum": "30fbfbb9dc9a2697b0e96d909ddc295fb18d2d82a58ed542ab8d9eba2edbe6da"
+      "version": "2.13.1",
+      "rustVersion": "1.92",
+      "checksum": "f32140a0823ba467697848cbe41f0b5dd1f90daf82bcef4ac35f37c59ad220cf"
     },
     "tauriBuild": {
-      "version": "2.7.6",
-      "rustVersion": "1.90",
-      "checksum": "73d80784e874fa117b9b00a6680cf2f9b8a51bbd14406bea980cf8f328b00646"
+      "version": "2.8.1",
+      "rustVersion": "1.92",
+      "checksum": "a797d51e2e7e59c3679aa4b32019ce5c6c21769eaf05846364d41024c76ab9c1"
     },
     "dialog": {
-      "version": "2.8.4"
+      "version": "2.9.0"
     }
   },
   "ghostty": {
     "library": "libghostty-vt",
-    "version": "1.0.2",
-    "tag": "vt-1.0.2",
-    "commit": "573c4a21e02311ae87844af26b6a7a179f82858e",
+    "version": "1.1.0",
+    "tag": "vt-1.1.0",
+    "commit": "58deb5fb92503433c9da25047f9e7932b0ef1a2c",
     "source": {
-      "url": "https://release.files.ghostty.org/libghostty-vt/1.0.2/libghostty-vt-1.0.2.tar.gz",
-      "sha256": "1dcafa8a3357f3a6bbf4f2696e61de611400c5469518716793dfffd35f008b3e"
+      "url": "https://release.files.ghostty.org/libghostty-vt/1.1.0/libghostty-vt-1.1.0.tar.gz",
+      "sha256": "e6bc7f1299b57c74c61fbf8d8a05cc102974d0a848731dae568bb7a362eee570"
     },
     "dependencies": {
-      "url": "https://release.files.ghostty.org/libghostty-vt/1.0.2/libghostty-vt-1.0.2-deps.tar.gz",
-      "sha256": "c56156dbea82fdf71f13bf0d704cdf4393b6a04208d7f9691e0d7f60c7f9ca4d"
+      "url": "https://release.files.ghostty.org/libghostty-vt/1.1.0/libghostty-vt-1.1.0-deps.tar.gz",
+      "sha256": "a4165a3ad16193a0740eb77d1b1379d43cfd90f42d42a89bf74ce21794eb5ac8"
     },
     "zig": {
       "version": "0.17.1",
@@ -77,7 +77,7 @@
     },
     "buildArguments": [
       "--system",
-      "../libghostty-vt-1.0.2-deps",
+      "../libghostty-vt-1.1.0-deps",
       "--prefix",
       "<WORK>/ghostty-install",
       "-Demit-lib-vt",
@@ -94,29 +94,27 @@
     "header": "ghostty/vt.h"
   },
   "brig": {
-    "version": "v0.7.1",
-    "commit": "177c96b276a369e16d5f14c609f007062523a83f",
+    "version": "v0.7.5",
+    "commit": "7e622d3faf4a81970f0175d8fc50e6beb2ce83d1",
     "apiVersion": "brig.sh/v1alpha1",
     "runtime": "hull",
     "backend": "hvi",
     "hull": {
-      "version": "v0.3.2",
-      "commit": "a2312ae",
+      "version": "v0.3.3",
+      "commit": "659701f",
       "desktopBuild": "config/hull-compat.json"
     },
-    "fixtureDirectory": "tests/fixtures/brig/v0.7.1"
+    "fixtureDirectory": "tests/fixtures/brig/v0.7.5"
   },
   "scope": {
     "verified": [
-      "npm clean install, TypeScript and Vite build, and Linux Node tests",
-      "Cargo lockfile resolution for aarch64-apple-darwin",
-      "Bundled SQLite schema and records identity on Linux",
-      "Brig runtime, plan and session tests on Linux",
-      "Brig and hull cross-builds for aarch64-apple-darwin",
-      "Brig, hull and Codex release signatures",
-      "Codex 0.172.0 loopback usage and Tugboat parser smoke test",
-      "libghostty-vt and terminal test cross-builds for aarch64-macos.15.0",
-      "libghostty-vt terminal engine test on Linux"
+      "Clean npm install, TypeScript and Vite build, and Node tests on macOS",
+      "Locked Rust build, SQLite tests and desktop runtime check on Apple silicon",
+      "Brig and Hull release signatures, patched builds and isolated runtime tests",
+      "Brig plan capture, startup progress, stop and removal tests",
+      "Agent updater race tests and signed Claude Code manifest verification",
+      "libghostty-vt archive signatures, terminal engine and native composition tests",
+      "Third-party notices and corresponding source bundle"
     ],
     "nextIntegrationTask": "BD-03"
   }

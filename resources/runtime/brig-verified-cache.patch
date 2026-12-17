@@ -1,6 +1,6 @@
 --- a/internal/verify/verify.go
 +++ b/internal/verify/verify.go
-@@ -417,8 +417,11 @@
+@@ -470,8 +470,11 @@
  	// it must not read like a bad signature, so it lands on Unresolved.
  	digest, err := p.resolveDigest(ref)
  	if errors.Is(err, errTimedOut) {
@@ -14,7 +14,7 @@
  	}
  	if err != nil {
  		return Result{Policy: p, Outcome: Unresolved, Image: ref, Ours: ours, Detail: err.Error()}
-@@ -432,8 +435,11 @@
+@@ -485,8 +488,11 @@
  		refWithDigest(ref, digest),
  	)
  	if errors.Is(verr, errTimedOut) {
@@ -28,7 +28,7 @@
  	}
  	if verr != nil {
  		return Result{Policy: p, Outcome: Failed, Image: ref, Digest: digest, Ours: ours, Detail: firstLine(out, verr)}
-@@ -446,6 +452,9 @@
+@@ -499,6 +505,9 @@
  	if localDigest != "" && localDigest != digest {
  		return Result{Policy: p, Outcome: Mismatch, Image: ref, Digest: digest, Local: localDigest, Ours: ours}
  	}
@@ -38,6 +38,15 @@
  	return Result{Policy: p, Outcome: Verified, Image: ref, Digest: digest, Ours: ours}
  }
  
+@@ -643,6 +652,6 @@
+ // with credsStore set to Docker Desktop and Docker Desktop not running,
+ // docker-credential-desktop blocks and cosign waits on it.
+-var cosignTimeout = 30 * time.Second
+-
++var cosignTimeout = desktopCosignTimeout()
++
+ // errTimedOut marks a cosign that run cut off at cosignTimeout. It is decided
+ // from the deadline, never from what cosign printed.
 --- a/internal/verify/bundle.go
 +++ b/internal/verify/bundle.go
 @@ -120,6 +120,15 @@
@@ -75,7 +84,7 @@
  	}
 --- /dev/null
 +++ b/internal/verify/desktop_cache.go
-@@ -0,0 +1,63 @@
+@@ -0,0 +1,85 @@
 +package verify
 +
 +import (
@@ -84,7 +93,29 @@
 +	"os"
 +	"path/filepath"
 +	"strings"
++	"time"
 +)
++
++// Only the time budget depends on the presence of a boot manifest.
++// The normal signature and manifest digest checks still run.
++func desktopCosignTimeout() time.Duration {
++	const normal = 30 * time.Second
++	root := os.Getenv("TUGBOAT_VERIFICATION_CACHE")
++	if !filepath.IsAbs(root) {
++		return normal
++	}
++	entries, err := os.ReadDir(root)
++	if err != nil && !os.IsNotExist(err) {
++		return normal
++	}
++	for _, entry := range entries {
++		digest, manifest := strings.CutSuffix(entry.Name(), ".manifest")
++		if manifest && entry.Type().IsRegular() && isDigest("sha256:"+digest) {
++			return normal
++		}
++	}
++	return 90 * time.Second
++}
 +
 +// Tugboat sets this only for its checked project plans. The directory is
 +// private to the host, outside both project mounts. A receipt binds the
@@ -141,13 +172,15 @@
 +}
 --- /dev/null
 +++ b/internal/verify/desktop_cache_test.go
-@@ -0,0 +1,34 @@
+@@ -0,0 +1,60 @@
 +package verify
 +
 +import (
 +	"errors"
++	"path/filepath"
 +	"strings"
 +	"testing"
++	"time"
 +)
 +
 +func TestDesktopOfflineVerification(t *testing.T) {
@@ -174,5 +207,29 @@
 +	digestStub(t, digest, nil, errors.New("bad signature"))
 +	if result := p.Verify(ref, ""); result.Outcome != Failed {
 +		t.Fatal("accepted bad signature")
++	}
++}
++
++func TestDesktopCosignTimeout(t *testing.T) {
++	t.Setenv("TUGBOAT_VERIFICATION_CACHE", "")
++	if desktopCosignTimeout() != 30*time.Second {
++		t.Fatal("standalone timeout changed")
++	}
++	root := filepath.Join(t.TempDir(), "image-trust")
++	t.Setenv("TUGBOAT_VERIFICATION_CACHE", root)
++	if desktopCosignTimeout() != 90*time.Second {
++		t.Fatal("missing cache needs the first-start timeout")
++	}
++	if err := saveDesktopRecord(filepath.Join(root, "image.verified"), []byte("receipt")); err != nil {
++		t.Fatal(err)
++	}
++	if desktopCosignTimeout() != 90*time.Second {
++		t.Fatal("the boot manifest is still missing")
++	}
++	if err := saveDesktopRecord(filepath.Join(root, strings.Repeat("b", 64)+".manifest"), []byte("manifest")); err != nil {
++		t.Fatal(err)
++	}
++	if desktopCosignTimeout() != 30*time.Second {
++		t.Fatal("cached boot timeout changed")
 +	}
 +}

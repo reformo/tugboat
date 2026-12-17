@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const macOnly = { skip: process.platform !== 'darwin' || process.arch !== 'arm64' ? 'requires an Apple silicon Mac' : false };
 
-function fixture(context, tool, { testMode = true, goAvailable = true, goVersion = '1.27.4', failTest = false, noSign = false, goDownload = '' } = {}) {
+function fixture(context, tool, { testMode = true, goAvailable = true, goVersion = '1.27.5', failTest = false, noSign = false, goDownload = '' } = {}) {
   const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'tugboat-native-prepare-'));
   context.after(() => fs.rmSync(workspace, { recursive: true, force: true }));
   const write = (relative, contents) => {
@@ -21,7 +21,7 @@ function fixture(context, tool, { testMode = true, goAvailable = true, goVersion
   const archive = 'synthetic native archive';
   const sha256 = createHash('sha256').update(archive).digest('hex');
   const pin = { version: 'v0.1.0', commit: 'fixture-commit', variant: 'fixture', source: { url: 'https://fixture.invalid/source.tar.gz', sha256 } };
-  write('config/hull-compat.json', JSON.stringify({ ...pin, go: { version: '1.27.4', url: 'https://fixture.invalid/go.tar.gz', sha256 } }));
+  write('config/hull-compat.json', JSON.stringify({ ...pin, go: { version: '1.27.5', url: 'https://fixture.invalid/go.tar.gz', sha256 } }));
   write('config/brig-compat.json', JSON.stringify(pin));
   for (const name of ['hull', 'brig']) {
     write(`scripts/runtime/prepare-${name}.mjs`, fs.readFileSync(path.join(root, `scripts/runtime/prepare-${name}.mjs`)));

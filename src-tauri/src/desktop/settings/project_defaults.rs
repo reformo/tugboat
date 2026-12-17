@@ -1,13 +1,36 @@
-use crate::agents::AgentSettings;
+use crate::agents::{codex, AgentSettings};
 use crate::projects::project_policy::NetworkAccess;
 use serde::{Deserialize, Serialize};
 
 /// The choices that a new project starts with. Existing projects keep their own values.
-#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields, default)]
 pub struct ProjectDefaults {
     pub(crate) agents: AgentSettings,
     pub(crate) network: NetworkAccess,
+}
+
+impl Default for ProjectDefaults {
+    fn default() -> Self {
+        Self {
+            agents: AgentSettings {
+                codex: codex::ChatSettings {
+                    options: codex::Options {
+                        model: Some(
+                            "gpt-6.3-astra"
+                                .to_owned()
+                                .try_into()
+                                .expect("The built-in Codex model name must be valid"),
+                        ),
+                        reasoning_effort: Some(codex::ReasoningEffort::Medium),
+                    },
+                    ..codex::ChatSettings::default()
+                },
+                ..AgentSettings::default()
+            },
+            network: NetworkAccess::default(),
+        }
+    }
 }
 
 impl ProjectDefaults {
@@ -41,6 +64,10 @@ mod tests {
         let settings: Settings = serde_json::from_value(document).unwrap();
         assert!(settings.project_defaults.is_default());
         assert!(settings.validate().is_ok());
+        assert_eq!(
+            serde_json::to_value(settings.project_defaults.agents.codex.options).unwrap(),
+            json!({"model": "gpt-6.3-astra", "reasoningEffort": "medium"})
+        );
     }
 
     #[test]

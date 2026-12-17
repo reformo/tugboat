@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::State;
 
-pub const SUPPORTED_BRIG_VERSION: &str = "v0.7.1";
+pub const SUPPORTED_BRIG_VERSION: &str = "v0.7.5";
 
 #[derive(Default)]
 pub struct Inspection(Mutex<InspectionState>);

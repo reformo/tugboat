@@ -16,6 +16,7 @@ use tauri::{AppHandle, State};
 mod compact;
 #[cfg(test)]
 mod desktop_fixture;
+mod guests;
 mod hull;
 mod installations;
 mod review;
@@ -31,6 +32,7 @@ struct Reviewed {
 
 enum ReviewedTarget {
     Compact(compact::Target),
+    Guest(guests::Target),
     Remove {
         project_id: String,
         environment_id: crate::projects::EnvironmentId,
@@ -46,6 +48,10 @@ enum ReviewedTarget {
     rename_all_fields = "camelCase"
 )]
 pub(crate) enum Preview {
+    RemoveGuest {
+        token: SessionId,
+        guest: guests::Guest,
+    },
     CompactStore {
         token: SessionId,
         before: compact::Measurement,
@@ -61,6 +67,9 @@ pub(crate) enum Preview {
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub(crate) enum Outcome {
+    RemoveGuest {
+        sandbox: String,
+    },
     CompactStore {
         before: compact::Measurement,
         after: compact::Measurement,
@@ -83,6 +92,15 @@ pub(crate) async fn storage_preview(
         let runtime = Runtime::resolve(&app)?;
         let scope = runtime.scope()?;
         match action {
+            review::Action::RemoveGuest { sandbox, reference } => {
+                let (target, guest, _) = guests::inspect(&runtime, &sandbox, reference.as_deref())?;
+                let reviewed = Reviewed {
+                    scope,
+                    target: ReviewedTarget::Guest(target),
+                };
+                let token = reviews.publish(request, reviewed)?;
+                Ok(Preview::RemoveGuest { token, guest })
+            }
             review::Action::CompactStore => {
                 let (target, before) = compact::inspect(&runtime)?;
                 let reviewed = Reviewed {
@@ -154,6 +172,10 @@ pub(crate) async fn storage_apply(
             return Err("The runtime or records folder changed. Review storage again.".into());
         }
         match reviewed.target {
+            ReviewedTarget::Guest(target) => {
+                let sandbox = guests::apply(&runtime, &target)?;
+                Ok(Outcome::RemoveGuest { sandbox })
+            }
             ReviewedTarget::Compact(target) => {
                 let (before, after) = compact::apply(&runtime, &target)?;
                 Ok(Outcome::CompactStore { before, after })

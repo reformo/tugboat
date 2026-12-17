@@ -685,9 +685,89 @@ diff --git a/internal/wrap/run.go b/internal/wrap/run.go
 index 0e43597..386781c 100644
 --- a/internal/wrap/run.go
 +++ b/internal/wrap/run.go
-@@ -1066,0 +1067,5 @@ func (c *Config) Stop() error {
+@@ -1085,2 +1085,7 @@ func (c *Config) Stop() error {
+-	running, askErr := c.Runtime.Running(c.VMName)
+-	if askErr == nil && !running {
 +	// Hull handles idempotent absence in its stop adapter. A stopped record
 +	// can still have an owned process that hull could not reap.
 +	if errors.Is(err, runtime.ErrStopUnconfirmed) {
 +		return fmt.Errorf("the sandbox %s would not stop (%s): %w", c.VMName, c.logHint(), err)
 +	}
++	running, askErr := c.Runtime.Running(c.VMName)
++	if askErr == nil && !running {
+@@ -1122,4 +1127,18 @@ func (c *Config) Remove() error {
+-	c.forgetRoutes()
+-	_ = c.Runtime.Stop(c.VMName)
++	reviewed := os.Getenv("TUGBOAT_REVIEWED_HULL_INSTANCE")
++	if reviewed != "" {
++		entry := readSessionIndex()[c.sessionRef()]
++		if reviewed != c.VMName || c.Runtime.Kind() != "hull" || entry.Runtime != "hull" ||
++			entry.Sandbox != reviewed || entry.Ephemeral || entry.Home != c.Workspace {
++			return errors.New("review refused: the Brig session changed")
++		}
++	} else {
++		c.forgetRoutes()
++		_ = c.Runtime.Stop(c.VMName)
++	}
+-	err := c.Runtime.Remove(c.VMName)
++	err := c.Runtime.Remove(c.VMName)
+-	if err == nil {
++	if reviewed != "" {
++		if err != nil {
++			return err
++		}
++		c.forgetRoutes()
++	} else if err == nil {
+--- a/internal/cli/main.go
++++ b/internal/cli/main.go
+@@ -2930,2 +2930,6 @@ func removeSandbox(cfg *wrap.Config, ref string, dryRun bool) error {
+-	present, err := sandboxPresent(cfg.Runtime, cfg.VMName)
+-	if err != nil {
++	// A reviewed removal must never forget a missing or replaced guest.
++	if !dryRun && os.Getenv("TUGBOAT_REVIEWED_HULL_INSTANCE") != "" {
++		return cfg.Remove()
++	}
++	present, err := sandboxPresent(cfg.Runtime, cfg.VMName)
++	if err != nil {
+--- /dev/null
++++ b/internal/wrap/desktop_removal_test.go
+@@ -0,0 +1,39 @@
++package wrap
++
++import (
++	"os"
++	"testing"
++)
++
++type reviewedRuntime struct{ removingRuntime }
++
++func (*reviewedRuntime) Stop(string) error { panic("reviewed removal must not stop a guest") }
++
++func TestDesktopStopReviewedRemoval(t *testing.T) {
++	isolateHome(t)
++	c := mustLoad(t, Options{Workspace: t.TempDir()})
++	c.Runtime = &reviewedRuntime{}
++	bootHome(t, c)
++	t.Setenv("TUGBOAT_REVIEWED_HULL_INSTANCE", "replacement")
++	if c.Remove() == nil {
++		t.Fatal("accepted a different guest")
++	}
++	t.Setenv("TUGBOAT_REVIEWED_HULL_INSTANCE", c.VMName)
++	c.Runtime = &failingRuntime{}
++	if c.Remove() == nil || readSessionIndex()[c.sessionRef()].Sandbox != c.VMName {
++		t.Fatal("lost the session after a failed removal")
++	}
++	c.Runtime = &reviewedRuntime{}
++	if err := c.Remove(); err != nil {
++		t.Fatal(err)
++	}
++	if _, err := os.Stat(c.Workspace); err != nil || len(readSessionIndex()) != 0 {
++		t.Fatal("expected only the persistent home to remain")
++	}
++	c = mustLoad(t, Options{})
++	c.Runtime = &reviewedRuntime{}
++	bootHome(t, c)
++	if c.Remove() == nil || len(readSessionIndex()) != 1 {
++		t.Fatal("accepted a guest with an ephemeral home")
++	}
++}

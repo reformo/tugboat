@@ -10,6 +10,14 @@ interface ProjectStorage {
   breakdown: [string, Amount][];
   writableLayer: Amount;
 }
+interface Guest {
+  sandbox: string;
+  reference: string | null;
+  projectName: string | null;
+  status: 'running' | 'stopped' | 'unknown';
+  writableBytes: number | null;
+  blocked: string | null;
+}
 interface Inventory {
   runtime: string;
   volume: string | null;
@@ -21,18 +29,20 @@ interface Inventory {
   storeInternal: Amount;
   homes: Amount;
   packageCache: Amount;
+  guests: Guest[];
+  guestNote: string | null;
   projects: ProjectStorage[];
 }
 interface Measurement { allocatedBytes: number; internalBytes: number | null; hostFreeBytes: number | null }
 interface Item { name: string; version?: string; reason: string; allocatedBytes: number }
-type Action = { kind: 'compact-store' } | {
+type Action = { kind: 'compact-store' } | { kind: 'remove-guest'; sandbox: string; reference: string | null } | {
   kind: 'remove-installations'; projectId: string; environmentId: string; agent: AgentKind;
 };
-type Preview = { kind: 'compact-store'; token: string; before: Measurement } | {
+type Preview = { kind: 'compact-store'; token: string; before: Measurement } | { kind: 'remove-guest'; token: string; guest: Guest } | {
   kind: 'remove-installations'; token: string | null; projectName: string; agent: AgentKind;
   review: { candidates: Item[]; protected: Item[] };
 };
-type Outcome = { kind: 'compact-store'; before: Measurement; after: Measurement } | {
+type Outcome = { kind: 'compact-store'; before: Measurement; after: Measurement } | { kind: 'remove-guest'; sandbox: string } | {
   kind: 'remove-installations'; result: { removed: Item[]; skipped: Item[] };
 };
 type State =
@@ -96,6 +106,57 @@ function listItems(id: string, items: Item[]): void {
   }));
 }
 
+function guestNote(inventory: Inventory): string {
+  if (inventory.guestNote) return inventory.guestNote;
+  if (inventory.store === 'detached') return 'The Hull image is detached. Start and stop a guest, then analyze again to see Hull instances.';
+  if (inventory.store !== 'attached') return storeHints[inventory.store];
+  if (!inventory.guests.length) return 'No Brig sessions or Hull instances.';
+  return 'Each row shows one guest and its writable disk inside Hull.';
+}
+
+function renderGuests(inventory: Inventory, review: (action: Action, source: HTMLButtonElement) => void): void {
+  const statuses = { running: 'Running', stopped: 'Stopped', unknown: 'Unknown' };
+  element('storage-guest-note').textContent = guestNote(inventory);
+  element('storage-guest-list').replaceChildren(...inventory.guests.map(guest => {
+    const row = document.createElement('div');
+    row.className = 'settings-row';
+    const text = document.createElement('div');
+    text.className = 'row-text';
+    const name = document.createElement('strong');
+    name.className = 'row-label';
+    name.textContent = guest.projectName ?? (guest.reference ? 'Brig ' + guest.reference : guest.sandbox);
+    text.append(name);
+    const lines = guest.reference || guest.projectName ? ['Hull ' + guest.sandbox] : ['Hull instance'];
+    if (guest.projectName && guest.reference) lines.unshift('Brig ' + guest.reference);
+    if (guest.blocked) lines.push(guest.blocked);
+    for (const line of lines) {
+      const details = document.createElement('div');
+      details.className = 'row-hint';
+      details.textContent = line;
+      text.append(details);
+    }
+    const usage = document.createElement('div');
+    usage.className = 'storage-guest-usage';
+    usage.append(statuses[guest.status]);
+    const size = document.createElement('div');
+    size.className = 'row-hint';
+    size.textContent = bytes(guest.writableBytes);
+    usage.append(size);
+    row.append(text, usage);
+    if (inventory.store !== 'attached' || guest.blocked || guest.status !== 'stopped') return row;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'secondary-button';
+    remove.textContent = 'Remove…';
+    remove.setAttribute('aria-label', 'Remove guest ' + guest.sandbox);
+    remove.addEventListener('click', () => review({
+      kind: 'remove-guest', sandbox: guest.sandbox, reference: guest.reference,
+    }, remove));
+    row.append(remove);
+    return row;
+  }));
+}
+
 function renderInventory(inventory: Inventory, project: HTMLSelectElement): void {
   element('storage-summary').textContent = [
     inventory.runtime, inventory.volume ?? 'Unknown volume', date.format(new Date(inventory.scannedAt)),
@@ -135,14 +196,30 @@ function renderInventory(inventory: Inventory, project: HTMLSelectElement): void
 
 function renderPreview(preview: Preview): void {
   const compact = preview.kind === 'compact-store';
+  const apply = element<HTMLButtonElement>('storage-apply');
+  apply.hidden = !preview.token;
+  apply.classList.toggle('destructive-button', preview.kind === 'remove-guest');
+  const protectedItems = element<HTMLDetailsElement>('storage-protected');
+  protectedItems.open = false;
+  protectedItems.hidden = preview.kind !== 'remove-installations' || preview.review.protected.length === 0;
+  element('storage-review-measurement').hidden = preview.kind === 'remove-installations';
+  if (preview.kind === 'remove-guest') {
+    const guest = preview.guest;
+    element('storage-review-heading').textContent = 'Remove guest “' + (guest.projectName ?? guest.reference ?? guest.sandbox) + '”?';
+    element('storage-review-scope').textContent = 'This permanently deletes the Hull instance and all changes on its writable disk. '
+      + (guest.reference ? 'Brig also removes the session and its published ports. The persistent guest home stays on disk. ' : '')
+      + 'Project files on the Mac stay in place.';
+    const rows: [string, string][] = [['Hull instance', guest.sandbox], ['Writable disk', bytes(guest.writableBytes)]];
+    if (guest.reference) rows.unshift(['Brig session', guest.reference]);
+    dataRows(element('storage-review-measurement'), rows);
+    listItems('storage-candidates', []);
+    apply.textContent = 'Remove guest';
+    return;
+  }
   element('storage-review-heading').textContent = compact ? 'Review Hull compaction' : 'Review obsolete installations';
   element('storage-review-scope').textContent = compact
     ? 'Compact the entire Hull backing image for this runtime. Every guest must be stopped. Images and guest files stay available. Hull may leave the image detached until the next use.'
     : preview.projectName + ' · ' + agentName(preview.agent) + '. Remove only the listed older installations. Keep the active and previous verified installations.';
-  element('storage-review-measurement').hidden = !compact;
-  const protectedItems = element<HTMLDetailsElement>('storage-protected');
-  protectedItems.hidden = compact || preview.review.protected.length === 0;
-  protectedItems.open = false;
   if (compact) {
     const { allocatedBytes, internalBytes, hostFreeBytes } = preview.before;
     const rows: [string, string][] = [
@@ -161,14 +238,17 @@ function renderPreview(preview: Preview): void {
     listItems('storage-protected-items', preview.review.protected);
     if (!preview.token) element('storage-review-scope').textContent += ' No verified obsolete installations are available.';
   }
-  const apply = element<HTMLButtonElement>('storage-apply');
-  apply.hidden = !preview.token;
   apply.textContent = compact ? 'Compact Hull store' : 'Remove installations';
 }
 
 function renderOutcome(outcome: Outcome): void {
   element('storage-result').hidden = false;
   const status = element('storage-result-message');
+  if (outcome.kind === 'remove-guest') {
+    status.textContent = 'Removed ' + outcome.sandbox + '. To return unused space to the Mac, stop all guests and select Review compaction…';
+    listItems('storage-result-items', []);
+    return;
+  }
   if (outcome.kind === 'compact-store') {
     const delta = outcome.before.allocatedBytes - outcome.after.allocatedBytes;
     const change = delta === 0 ? 'No change in backing allocation.' :
@@ -204,11 +284,14 @@ export function initializeStorage(): { setVisible(value: boolean): void } {
   function current(request: State): boolean { return state === request; }
 
   function transition(next: State): void {
+    if (state.phase === 'preparing' && state.source.closest('#storage-guest-list')) state.source.textContent = 'Remove…';
     state = next;
     const busy = next.phase !== 'idle';
     analyze.disabled = busy;
     cancelScan.hidden = next.phase !== 'scanning';
     element('storage-inventory').hidden = !inventory;
+    element('storage-guests').hidden = !inventory;
+    for (const button of element('storage-guest-list').querySelectorAll('button')) button.disabled = busy;
     element('storage-actions').hidden = !inventory;
     element('storage-projects').hidden = !inventory;
     project.disabled = !inventory?.projects.length || next.phase === 'applying';
@@ -244,6 +327,7 @@ export function initializeStorage(): { setVisible(value: boolean): void } {
       if (!current(pending)) return;
       inventory = result;
       renderInventory(result, project);
+      renderGuests(result, preview);
       const partial = result.homes.status === 'partial' || result.packageCache.status === 'partial';
       status.textContent = partial ? 'Scan finished with partial measurements.' : 'Scan finished.';
     } catch (error) {
@@ -261,11 +345,17 @@ export function initializeStorage(): { setVisible(value: boolean): void } {
     if (state.phase !== 'idle') return;
     const pending = { phase: 'preparing', request: crypto.randomUUID(), source } as const;
     transition(pending);
+    if (action.kind === 'remove-guest') source.textContent = 'Checking…';
     status.textContent = 'Checking the reviewed target…';
+    element('storage-result').hidden = true;
     try {
       const result = await invoke<Preview>('storage_preview', { request: pending.request, action });
       if (!current(pending)) return;
       if (result.kind !== action.kind) throw new Error('The storage review did not match the selected action.');
+      if (result.kind === 'remove-guest' && (action.kind !== 'remove-guest' || result.guest.sandbox !== action.sandbox
+        || result.guest.reference !== action.reference || result.guest.status !== 'stopped' || result.guest.blocked)) {
+        throw new Error('The guest changed. Analyze storage again.');
+      }
       renderPreview(result);
       transition({ ...pending, phase: 'reviewing', preview: result });
       status.textContent = '';
@@ -274,7 +364,7 @@ export function initializeStorage(): { setVisible(value: boolean): void } {
       if (!current(pending)) return;
       transition({ phase: 'idle' });
       status.textContent = String(error);
-      if (visible) source.focus();
+      if (visible) (action.kind === 'remove-guest' ? status : source).focus();
     }
   }
 
@@ -282,11 +372,16 @@ export function initializeStorage(): { setVisible(value: boolean): void } {
     if (state.phase !== 'reviewing' || !state.preview.token) return;
     const { preview, source } = state;
     transition({ phase: 'applying' });
-    status.textContent = preview.kind === 'compact-store' ? 'Compacting the Hull store…' : 'Removing verified obsolete installations…';
+    status.textContent = preview.kind === 'compact-store' ? 'Compacting the Hull store…' :
+      preview.kind === 'remove-guest' ? 'Removing ' + preview.guest.sandbox + '…' : 'Removing verified obsolete installations…';
     status.focus();
     try {
       const outcome = await invoke<Outcome>('storage_apply', { token: preview.token });
       if (outcome.kind !== preview.kind) throw new Error('The maintenance result did not match the reviewed action.');
+      if (outcome.kind === 'remove-guest' && (preview.kind !== 'remove-guest' || outcome.sandbox !== preview.guest.sandbox)) {
+        throw new Error('The guest removal result did not match the review. Analyze storage again.');
+      }
+      if (preview.kind === 'remove-guest') inventory = null;
       renderOutcome(outcome);
       status.textContent = '';
       refresh = true;
@@ -296,7 +391,7 @@ export function initializeStorage(): { setVisible(value: boolean): void } {
       transition({ phase: 'idle' });
       if (visible) {
         if (refresh) element('storage-result-heading').focus();
-        else source.focus();
+        else (preview.kind === 'remove-guest' ? status : source).focus();
         refreshAfterApply();
       }
     }

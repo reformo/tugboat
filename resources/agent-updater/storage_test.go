@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -151,7 +152,12 @@ func TestInstallationCleanupReconcilesAnInterruptedQuarantineAfterRestart(t *tes
 			}
 			defer newHome.Close()
 			u.home = newHome
+			simulateRemount(t, file)
+			checkpoint := recordedHistory(t, file)
 			fresh := reviewedCleanup(t, u, file)
+			if !reflect.DeepEqual(recordedHistory(t, file), checkpoint) {
+				t.Fatal("storage review rewrote the removal checkpoint")
+			}
 			if partial {
 				if len(fresh.Candidates) != 0 {
 					t.Fatalf("replayed partial mutation: %+v", fresh)

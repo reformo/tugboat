@@ -4,12 +4,14 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -18,6 +20,42 @@ import (
 type transport func(*http.Request) (*http.Response, error)
 
 func (f transport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestDownloadConnectionTimeout(t *testing.T) {
+	previous := client.Transport
+	defer func() { client.Transport = previous }()
+	for _, test := range []struct {
+		name     string
+		failures int
+		failure  error
+		attempts int
+		success  bool
+	}{
+		{"recovers", 1, os.ErrDeadlineExceeded, 2, true},
+		{"exhausted", 4, os.ErrDeadlineExceeded, 3, false},
+		{"cancelled", 1, context.Canceled, 1, false},
+		{"permanent", 1, errors.New("invalid certificate"), 1, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			attempts := 0
+			client.Transport = transport(func(request *http.Request) (*http.Response, error) {
+				attempts++
+				if attempts <= test.failures {
+					return nil, test.failure
+				}
+				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("verified once"))}, nil
+			})
+			var output bytes.Buffer
+			err := download("https://example.org/package", maxPackage, &output)
+			if attempts != test.attempts || (err == nil) != test.success {
+				t.Fatalf("attempts=%d error=%v", attempts, err)
+			}
+			if test.success && output.String() != "verified once" || !test.success && output.Len() != 0 {
+				t.Fatalf("unexpected output %q", output.String())
+			}
+		})
+	}
+}
 
 func archive(t *testing.T, version string, incompatible bool) []byte {
 	t.Helper()
@@ -209,6 +247,28 @@ func TestBootUpdates(t *testing.T) {
 	}
 	if b, err := home.ReadFile("transcript"); err != nil || string(b) != "saved chat" {
 		t.Fatal("lost transcript")
+	}
+	// A Mac restart can change the device number for the shared home and
+	// every installation in it, without changing any directory.
+	write("boot", "boot-remounted")
+	for _, agent := range []updater{u, sibling} {
+		t.Run("remount-"+agent.agent, func(t *testing.T) {
+			agent.boot = "boot-remounted"
+			state := filepath.Join(root, agent.agent+".json")
+			file := state + ".installations"
+			expected := recordedHistory(t, file)
+			simulateRemount(t, file)
+			s, err := agent.execute("update", state)
+			if err != nil || s.Result != "Current" || s.Active != expected.Entries[len(expected.Entries)-1].Version {
+				t.Fatalf("remounted agent unavailable: %+v %v", s, err)
+			}
+			if _, err := agent.execute("verify", state); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(recordedHistory(t, file), expected) {
+				t.Fatal("startup did not restore the original activation order and directory identities")
+			}
+		})
 	}
 	// Existing projects can adopt the old, authenticated package even offline.
 	legacyName := u.legacyName(version)

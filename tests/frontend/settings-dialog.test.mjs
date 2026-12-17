@@ -67,16 +67,18 @@ test('application Settings replaces an open project settings dialog', async t =>
   assert.equal(harness.calls.filter(call => call.command === 'terminal_layout' && call.args.layout.visible).length, 0);
 });
 
-test('project defaults start with the agent defaults when settings leave them out', async t => {
+test('new project defaults use GPT-6.3 Astra with Medium reasoning when settings leave them out', async t => {
   const harness = await interfaceHarness();
   t.after(() => harness.dom.window.close());
   await harness.ready;
   assert.equal('projectDefaults' in settings, false);
   for (const id of ['default-claude-auto-mode', 'default-codex-brig-boundary']) assert.equal(harness.element(id).checked, true);
   for (const id of ['default-claude-attribution', 'default-network-public-internet', 'default-network-package-managers']) assert.equal(harness.element(id).checked, false);
-  for (const id of ['default-claude-model', 'default-claude-effort', 'default-codex-model', 'default-network-hosts']) assert.equal(harness.element(id).value, '');
+  for (const id of ['default-claude-model', 'default-claude-effort', 'default-network-hosts']) assert.equal(harness.element(id).value, '');
+  assert.equal(harness.element('default-codex-model').value, 'gpt-6.3-astra');
+  assert.equal(harness.element('default-codex-reasoning-effort').value, 'medium');
   const copied = (from, to) => [...harness.element(to).options].map(option => option.value).join() === [...harness.element(from).options].map(option => option.value).join();
-  for (const [from, to] of [['claude-model', 'default-claude-model'], ['claude-effort', 'default-claude-effort'], ['claude-fallback-model', 'default-claude-fallback-model'], ['codex-model', 'default-codex-model'], ['codex-reasoning-effort', 'default-codex-reasoning-effort']]) {
+  for (const [from, to] of [['claude-model', 'default-claude-model'], ['claude-effort', 'default-claude-effort'], ['claude-fallback-model', 'default-claude-fallback-model'], ['codex-preset', 'default-codex-preset'], ['codex-model', 'default-codex-model'], ['codex-reasoning-effort', 'default-codex-reasoning-effort']]) {
     assert.ok(copied(from, to), to);
   }
   harness.element('settings-navigation').click(); await flush();
@@ -87,7 +89,7 @@ test('project defaults start with the agent defaults when settings leave them ou
   assert.deepEqual(JSON.parse(JSON.stringify(request.args.settings.projectDefaults)), {
     agents: {
       claude: { permissionMode: 'auto', attribution: 'hidden', options: { model: null, effort: null, fallbackModel: null, appendSystemPrompt: null } },
-      codex: { boundary: 'brig', options: { model: null, reasoningEffort: null } },
+      codex: { boundary: 'brig', options: { model: 'gpt-6.3-astra', reasoningEffort: 'medium' } },
     },
     network: { publicInternet: false, hosts: { packageManagers: false, additional: [] } },
   });
@@ -133,6 +135,28 @@ test('saved project defaults load into their sections and a save sends the edite
   assert.deepEqual(sent.agents.codex, { boundary: 'workspace', options: { model: 'gpt-6-luna', reasoningEffort: 'xhigh' } });
   assert.deepEqual(sent.network, { publicInternet: false, hosts: { packageManagers: true, additional: ['b.example.com', 'api.example.com'] } });
   assert.match(harness.element('settings-status').textContent, /Settings saved/);
+});
+
+test('a Codex preset sets both new project defaults when the form is saved', async t => {
+  const harness = await interfaceHarness({ save_settings: saved });
+  t.after(() => harness.dom.window.close());
+  await harness.ready;
+  harness.element('settings-navigation').click(); await flush();
+  harness.element('settings-tab-new-projects').click();
+  harness.element('settings-tab-agents').click();
+  const preset = harness.element('default-codex-preset');
+  preset.value = 'fast-work';
+  preset.dispatchEvent(new harness.dom.window.Event('change'));
+  assert.equal(harness.element('default-codex-model').value, 'gpt-6.3-astra');
+  assert.equal(harness.element('default-codex-reasoning-effort').value, 'low');
+  assert.equal(harness.calls.some(call => call.command === 'save_settings'), false);
+  harness.element('save-settings').click(); await flush();
+  const request = harness.calls.find(call => call.command === 'save_settings');
+  assert.deepEqual(JSON.parse(JSON.stringify(request.args.settings.projectDefaults.agents.codex.options)), { model: 'gpt-6.3-astra', reasoningEffort: 'low' });
+  const effort = harness.element('default-codex-reasoning-effort');
+  effort.value = 'high';
+  effort.dispatchEvent(new harness.dom.window.Event('change'));
+  assert.equal(preset.value, 'everyday-coding');
 });
 
 test('an external settings change keeps edited project defaults and updates the others', async t => {

@@ -18,9 +18,7 @@ impl Fixture {
         let path = self.0.join(name);
         fs::create_dir(&path).unwrap();
         fs::write(path.join("marker"), name).unwrap();
-        registry
-            .register_with_defaults(&path, &settings::Settings::default())
-            .unwrap()
+        registry.register(&path).unwrap()
     }
 }
 
@@ -418,6 +416,17 @@ fn a_new_project_starts_with_the_project_defaults_and_a_known_project_keeps_its_
     let fixture = Fixture::new();
     let mut registry = Registry::default();
     let existing = fixture.register(&mut registry, "existing");
+    let new_project = fixture.0.join("built-in-defaults");
+    fs::create_dir(&new_project).unwrap();
+    let project = registry
+        .register_with_defaults(&new_project, &settings::Settings::default())
+        .unwrap();
+    let record = serde_json::to_value(registry.record(&project.id).unwrap()).unwrap();
+    assert_eq!(
+        record["codexOptions"],
+        json!({"model": "gpt-6.3-astra", "reasoningEffort": "medium"})
+    );
+
     let mut defaults = settings::Settings {
         network: settings::Network::Offline,
         ..settings::Settings::default()

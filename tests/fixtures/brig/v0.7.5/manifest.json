@@ -1,7 +1,7 @@
 {
-  "capturedAt": "2026-12-07T07:15:11.046Z",
-  "brigVersion": "v0.7.1",
-  "brigCommit": "177c96b276a369e16d5f14c609f007062523a83f",
+  "capturedAt": "2026-12-17T10:36:06.309Z",
+  "brigVersion": "v0.7.5",
+  "brigCommit": "7e622d3faf4a81970f0175d8fc50e6beb2ce83d1",
   "apiVersion": "brig.sh/v1alpha1",
   "host": "darwin/arm64",
   "rootReplacement": "/fixture",

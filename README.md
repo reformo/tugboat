@@ -30,13 +30,13 @@ The interface uses bundled Google Fonts Inter and Lucide sidebar icons. The nati
 - The bundled [Tugboat project profile](src-tauri/profiles/tugboat-project.yaml). On each guest start, Tugboat checks both agents and installs verified stable releases from their vendors.
 - An account with access to the selected agent. Codex uses the shared ChatGPT account; Claude Code uses the shared Claude account.
 
-The app includes Brig v0.7.1 Community, a patched Hull v0.3.2 CLI, signed hvi/Vz runners, cosign, and the ext4 disk tools. Brig and Hull use the bundled disk tools. The Hull patch also supports shared folder paths that contain spaces. Homebrew is optional.
+The app includes Brig v0.7.5 Community, a patched Hull v0.3.3 CLI, signed hvi/Vz runners, cosign, and the ext4 disk tools. Brig and Hull use the bundled disk tools. The Hull patch also supports shared folder paths that contain spaces. Homebrew is optional.
 
 Tugboat uses a bundled, empty registry configuration for public guest images. It does not read the host Docker credential store. Use standalone Brig for private registry sign-in. The project environment requires image signature verification.
 
-Brig v0.7.1 verifies boot bundles from `ghcr.io/brig-sh/boot-assets:0.2.3-darwin-arm64`. The first guest start after the update can download the new bundle. Tugboat project policies already use the required `kind: Policy` document with `metadata` and `spec`. See the [Brig migration guide](https://github.com/brig-sh/brig/blob/v0.7.1/docs/migration.md).
+Brig v0.7.5 verifies boot bundles from `ghcr.io/brig-sh/boot-assets:0.2.3-darwin-arm64`. Brig downloads the bundle at guest startup if the local cache does not contain it. Tugboat project policies already use the required `kind: Policy` document with `metadata` and `spec`. See the [Brig migration guide](https://github.com/brig-sh/brig/blob/v0.7.5/docs/migration.md).
 
-Brig response fixtures use Brig v0.7.1 and the `brig.sh/v1alpha1` format. Version records are in [config/development-versions.json](config/development-versions.json).
+Brig response fixtures use Brig v0.7.5 and the `brig.sh/v1alpha1` format. Version records are in [config/development-versions.json](config/development-versions.json).
 
 ## Build and install
 
@@ -46,7 +46,7 @@ The trunk workflow uses the Developer ID release script to sign and notarize the
 
 The workflow validates the notarization private key before installing dependencies or preparing native tools. If notarization reports `invalidP8`, follow the [private key recovery steps](docs/developer-guide.html#invalid-apple-api-key) to replace `APPLE_API_KEY_CONTENT` from the original `.p8` file.
 
-To build from source, install Node.js and npm, Rust and Cargo, and Xcode with its command line tools. Supported Node.js versions are 22.22.2 or later in the 22.x series, 24.15.0 or later in the 24.x series, and 26.0.0 or later. The recorded development environment uses Node.js 26.13.1, npm 12.2.3, and Rust and Cargo 1.100.0.
+To build from source, install Node.js and npm, Rust 1.94 or later with Cargo, and Xcode with its command line tools. Supported Node.js versions are 22.22.2 or later in the 22.x series, 24.15.0 or later in the 24.x series, and 26.0.0 or later. The recorded development environment uses Node.js 26.15.0, npm 12.2.3, and Rust and Cargo 1.100.1.
 
 Run these commands from the project root:
 
@@ -190,7 +190,7 @@ New and resumed Codex chats start with `--sandbox danger-full-access --ask-for-a
 
 **Project settings → Agents → Use the Brig boundary** is on by default and is saved for each project. Turn it off to use Codex's `workspace-write` sandbox with command network access disabled. The approval policy remains `never` in both modes.
 
-Boundary checks target the selected environment. They select comparison hosts from its effective guest network mode and resolved policy. Offline and deny-all modes expect blocked connections. CIDR, wildcard or advanced policies remain inconclusive when a suitable comparison cannot be verified. Brig/hull host rules authorize resolved addresses, so services on shared IP addresses can have a wider scope than their host names. A reachable comparison with possible address overlap also remains inconclusive. Boundary checks report diagnostic results and do not change the selected Codex sandbox mode. See the [pinned hull network policy behavior](https://github.com/brig-sh/hull/blob/a2312ae76e00e2c596969a7ab0cfa3d3269abbe2/docs/network-egress.md).
+Boundary checks target the selected environment. They select comparison hosts from its effective guest network mode and resolved policy. Offline and deny-all modes expect blocked connections. CIDR, wildcard or advanced policies remain inconclusive when a suitable comparison cannot be verified. Brig/hull host rules authorize resolved addresses, so services on shared IP addresses can have a wider scope than their host names. A reachable comparison with possible address overlap also remains inconclusive. Boundary checks report diagnostic results and do not change the selected Codex sandbox mode. See the [pinned hull network policy behavior](https://github.com/brig-sh/hull/blob/659701f2a4df9bb8b18a01b23a220ca19afd5165/docs/network-egress.md).
 
 The installed app stores records in `~/Library/Application Support/Tugboat` by default. In **Settings → Records folder**, choose an empty folder and select **Restart Tugboat**. The project registry, settings, provider records, and closed usage database move together. Tugboat verifies the copy and commits the new location before cleaning the old records.
 

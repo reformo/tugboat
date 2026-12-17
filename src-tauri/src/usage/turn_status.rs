@@ -1,5 +1,5 @@
 use rusqlite::{
-    types::{FromSql, FromSqlResult, ToSqlOutput, ValueRef},
+    types::{Assign, FromSql, FromSqlResult, ValueRef},
     ToSql,
 };
 use serde::{Deserialize, Serialize};
@@ -61,10 +61,8 @@ impl TurnStatus {
     }
 }
 impl ToSql for TurnStatus {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        Ok(ToSqlOutput::Borrowed(ValueRef::Text(
-            self.as_str().as_bytes(),
-        )))
+    fn to_sql(&self, target: Assign<'_>) -> rusqlite::Result<()> {
+        self.as_str().to_sql(target)
     }
 }
 impl FromSql for TurnStatus {
@@ -100,6 +98,7 @@ mod tests {
     }
     #[test]
     fn saved_turn_states_round_trip_without_losing_unrecognized_legacy_values() {
+        let connection = rusqlite::Connection::open_in_memory().unwrap();
         for value in [
             "",
             "in-progress",
@@ -110,10 +109,10 @@ mod tests {
         ] {
             let state: TurnStatus = serde_json::from_value(value.into()).unwrap();
             assert_eq!(serde_json::to_value(&state).unwrap(), value);
-            assert_eq!(
-                TurnStatus::column_result(ValueRef::Text(value.as_bytes())).unwrap(),
-                state
-            );
+            let saved: TurnStatus = connection
+                .query_row("SELECT ?1", [&state], |row| row.get(0))
+                .unwrap();
+            assert_eq!(saved, state);
         }
     }
 }

@@ -23,7 +23,7 @@ function fixture(context, noSign) {
   const sha256 = createHash('sha256').update(payload).digest('hex');
   const pins = { cosign: { url: 'https://fixture.invalid/cosign', sha256 } };
   for (const name of ['brig', 'hull']) {
-    pins[name] = { url: `https://fixture.invalid/${name}.tar.gz`, sha256, signer: 'fixture identity', sbomSha256: sha256, version: name === 'brig' ? 'v0.7.1' : 'v0.3.2' };
+    pins[name] = { url: `https://fixture.invalid/${name}.tar.gz`, sha256, signer: 'fixture identity', sbomSha256: sha256, version: name === 'brig' ? 'v0.7.5' : 'v0.3.3' };
     const release = name + '-' + pins[name].version;
     write(`.build/brig-runtime-downloads/${name}.tar.gz`, payload);
     for (const suffix of ['pem', 'sig']) write(`.build/brig-runtime-downloads/${release}.${suffix}`, payload);

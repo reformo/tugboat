@@ -36,7 +36,7 @@ For an app in a different folder, open Terminal and run the command file with th
 absolute app path as its first argument.
 
 Official Node.js source
-https://nodejs.org/dist/v26.13.1/node-v26.13.1-darwin-arm64.tar.gz
+https://nodejs.org/dist/v26.15.0/node-v26.15.0-darwin-arm64.tar.gz
 
 Official archive checksums
-https://nodejs.org/dist/v26.13.1/SHASUMS256.txt
+https://nodejs.org/dist/v26.15.0/SHASUMS256.txt

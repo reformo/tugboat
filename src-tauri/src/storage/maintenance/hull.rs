@@ -271,10 +271,10 @@ struct Instance {
 }
 
 #[derive(Deserialize)]
-struct Activity {
-    id: String,
-    status: String,
-    pid: u64,
+pub(super) struct Activity {
+    pub(super) id: String,
+    pub(super) status: String,
+    pub(super) pid: u64,
 }
 
 pub(super) fn volume(path: &Path) -> Option<(u64, u64, String)> {

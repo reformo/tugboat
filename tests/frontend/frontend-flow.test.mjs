@@ -1330,6 +1330,7 @@ test('sidebar resizing clamps pointer and keyboard input, saves the width and pr
   const harness = await interfaceHarness();
   await harness.ready;
   const handle = harness.element('sidebar-resizer');
+  const toggle = harness.element('sidebar-toggle');
   const window = harness.dom.window;
   handle.setPointerCapture = () => {};
   handle.releasePointerCapture = pointerId => handle.dispatchEvent(new window.PointerEvent('lostpointercapture', { pointerId }));
@@ -1340,9 +1341,11 @@ test('sidebar resizing clamps pointer and keyboard input, saves the width and pr
   await flush();
   assert.equal(harness.calls.filter(call => call.command === 'save_interface_preferences').at(-1).args.sidebarWidth, 296);
   handle.dispatchEvent(new window.PointerEvent('pointerdown', { button: 0, pointerId: 1 }));
+  assert.equal(toggle.disabled, true);
   handle.dispatchEvent(new window.PointerEvent('pointermove', { pointerId: 1, clientX: 400 }));
   handle.dispatchEvent(new window.PointerEvent('pointerup', { pointerId: 1 }));
   await flush();
+  assert.equal(toggle.disabled, false);
   assert.equal(harness.calls.filter(call => call.command === 'save_interface_preferences').at(-1).args.sidebarWidth, 400);
   assert.equal(window.localStorage.getItem('tugboat.sidebarWidth'), null);
   assert.equal(harness.dom.window.document.querySelector('.app-shell').classList.contains('resizing-sidebar'), false);

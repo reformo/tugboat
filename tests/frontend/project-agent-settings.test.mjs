@@ -6,7 +6,7 @@ const sibling = { ...project, id: 'agent-settings-sibling', environmentId: 'a'.r
 const claudeOptions = { model: null, effort: null, fallbackModel: null, appendSystemPrompt: null };
 const codexOptions = { model: null, reasoningEffort: null };
 const defaults = { claude: { permissionMode: 'auto', attribution: 'hidden', options: claudeOptions }, codex: { boundary: 'brig', options: codexOptions } };
-const fields = ['claude-model', 'claude-effort', 'claude-fallback-model', 'claude-append-system-prompt', 'claude-auto-mode-switch', 'claude-attribution-switch', 'codex-model', 'codex-reasoning-effort', 'codex-brig-boundary-switch'];
+const fields = ['claude-model', 'claude-effort', 'claude-fallback-model', 'claude-append-system-prompt', 'claude-auto-mode-switch', 'claude-attribution-switch', 'codex-preset', 'codex-model', 'codex-reasoning-effort', 'codex-brig-boundary-switch'];
 const plain = value => JSON.parse(JSON.stringify(value));
 
 async function openSettings(harness, selected) {
@@ -197,6 +197,33 @@ test('model lists offer the current models and keep a saved model that is not li
   assert.equal(harness.element('claude-model').querySelectorAll('[data-saved-value]').length, 1);
 });
 
+test('each Codex preset saves its model and reasoning effort together', async t => {
+  const store = saving();
+  const harness = await setup(t, { ...store });
+  await openSettings(harness, project);
+  harness.element('agent-tab-codex').click();
+  const preset = harness.element('codex-preset');
+  assert.equal(preset.value, '');
+  const expected = [
+    ['repeatable-tasks', 'gpt-6.2-sol', 'medium'],
+    ['fast-work', 'gpt-6.3-astra', 'low'],
+    ['everyday-coding', 'gpt-6.3-astra', 'high'],
+    ['demanding-work', 'gpt-6.3-astra', 'max'],
+  ];
+  for (const [name, model, reasoningEffort] of expected) {
+    enter(harness, 'codex-preset', name); await flush();
+    assert.deepEqual(store.saved[project.id].codex.options, { model, reasoningEffort });
+    assert.equal(harness.element('codex-model').value, model);
+    assert.equal(harness.element('codex-reasoning-effort').value, reasoningEffort);
+  }
+  assert.equal(harness.calls.filter(call => call.command === 'save_agent_settings').length, expected.length);
+  harness.element('close-project-settings').click();
+  await openSettings(harness, project);
+  assert.equal(preset.value, 'demanding-work');
+  enter(harness, 'codex-reasoning-effort', 'xhigh'); await flush();
+  assert.equal(preset.value, '');
+});
+
 test('Ultra reasoning is unavailable for the Luna models', async t => {
   const store = saving();
   const harness = await setup(t, { ...store });
@@ -225,4 +252,8 @@ test('a rejected model and effort pair restores the saved values', async t => {
   assert.equal(harness.element('codex-reasoning-effort').value, 'ultra');
   assert.equal(harness.element('codex-reasoning-effort').querySelector('option[value="ultra"]').disabled, false);
   assert.match(harness.element('agent-settings-status').textContent, /does not support ultra/);
+  enter(harness, 'codex-preset', 'repeatable-tasks'); await flush();
+  assert.equal(harness.element('codex-preset').value, '');
+  assert.equal(harness.element('codex-model').value, 'gpt-6.2-sol');
+  assert.equal(harness.element('codex-reasoning-effort').value, 'ultra');
 });

@@ -1,4 +1,4 @@
-use super::{allocation, checked_metadata, hull, read_file, Runtime};
+use super::{allocation, checked_metadata, guests, hull, Runtime};
 use crate::{agents::SessionId, projects::EnvironmentId};
 use serde::Serialize;
 use std::{
@@ -93,6 +93,8 @@ pub(crate) struct Inventory {
     store_internal: Amount,
     homes: Amount,
     package_cache: Amount,
+    guests: Vec<guests::Guest>,
+    guest_note: Option<String>,
     projects: Vec<ProjectUsage>,
 }
 
@@ -306,13 +308,19 @@ pub(super) fn inventory(runtime: &Runtime, cancel: &AtomicBool) -> Result<Invent
             .map(|info| info.dev()),
         _ => None,
     };
-    let sessions = mounted_device.and_then(|_| {
-        let bytes = read_file(&state.join("sessions.json"), 1024 * 1024).ok()??;
-        serde_json::from_slice::<serde_json::Value>(&bytes).ok()
-    });
+    let registered = runtime.projects()?;
+    let sessions = guests::sessions(&state);
+    let (guests, guest_note) = match sessions
+        .as_ref()
+        .map_err(Clone::clone)
+        .and_then(|index| guests::list(&store, mounted_device, index, &registered, cancel))
+    {
+        Ok(rows) => (rows, None),
+        Err(error) => (Vec::new(), Some(error)),
+    };
     let mut projects = Vec::new();
     let mut homes = Amount::measured(0);
-    for project in runtime.projects()? {
+    for project in registered {
         walk.check()?;
         let home = runtime.project_home(&project).ok();
         let totals = match (home.as_ref(), state_device) {
@@ -320,8 +328,9 @@ pub(super) fn inventory(runtime: &Runtime, cancel: &AtomicBool) -> Result<Invent
             _ => Totals::unknown(),
         };
         homes.include(totals.all);
-        let upper = mounted_device
-            .and_then(|device| store.upper(&project, home.as_deref()?, sessions.as_ref()?, device));
+        let upper = mounted_device.and_then(|device| {
+            store.upper(&project, home.as_deref()?, sessions.as_ref().ok()?, device)
+        });
         projects.push(ProjectUsage {
             project_id: project.id,
             environment_id: project.environment_id,
@@ -351,6 +360,8 @@ pub(super) fn inventory(runtime: &Runtime, cancel: &AtomicBool) -> Result<Invent
         store_internal: Amount::observed(internal),
         homes,
         package_cache,
+        guests,
+        guest_note,
         projects,
     })
 }

@@ -43,22 +43,24 @@ button:disabled, #refresh-sessions[aria-disabled="true"] { opacity: .65; }
 ::selection { background: var(--selection); color: var(--text); }
 [hidden] { display: none !important; }
 .app-shell { --sidebar-width: 280px; height: 100vh; min-height: 400px; display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); }
+.app-shell:has(> .sidebar > .sidebar-navigation[hidden]) { grid-template-columns: 44px minmax(0, 1fr); }
 .sidebar {
   --sidebar-row-hover: #2b2b2b;
   --sidebar-muted: #a6a6a6;
   --sidebar-current: color-mix(in srgb, var(--sidebar-selection) 30%, var(--sidebar));
   position: relative;
-  min-width: 280px;
+  min-width: 0;
   min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
   padding: 16px 12px 10px;
   background: var(--sidebar);
   color: var(--sidebar-text);
   color-scheme: dark;
   border-right: 1px solid var(--sidebar-line);
 }
+.sidebar-navigation { display: flex; flex-direction: column; gap: 4px; height: 100%; }
+.sidebar-toggle { position: absolute; inset-block-start: 16px; inset-inline-start: 6px; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--sidebar-text); }
+.sidebar-toggle:enabled:hover { background: var(--sidebar-row-hover); }
+.sidebar-toggle:enabled:focus-visible { background: var(--sidebar-text); color: var(--sidebar); }
 .sidebar-resizer { position: absolute; z-index: 3; top: 0; right: 0; bottom: 0; width: 8px; cursor: col-resize; touch-action: none; }
 .sidebar-resizer::after { content: ''; position: absolute; top: 0; right: 0; bottom: 0; width: 1px; background: transparent; }
 .sidebar-resizer:hover::after, .sidebar-resizer:focus-visible::after, .resizing-sidebar .sidebar-resizer::after { background: var(--accent); }
@@ -73,7 +75,8 @@ button:disabled, #refresh-sessions[aria-disabled="true"] { opacity: .65; }
 .app-shell:not(:has(#terminal-panel:not([hidden]))) #sidebar-current-project[aria-current="page"],
 .app-shell:has(#project-view:not([hidden]) #terminal-panel:not([hidden])) .sidebar-session[aria-current="true"] { background: var(--sidebar-current); color: var(--sidebar-selected-text); }
 .sidebar .navigation-item[aria-current="page"] { font-weight: 600; }
-.sidebar > button { flex-shrink: 0; }
+.sidebar-navigation > button { flex-shrink: 0; }
+.sidebar #project-navigation { width: calc(100% - 30px); margin-inline-start: 30px; }
 .project-back-icon, .sidebar:has(#sidebar-current-project:not([hidden])) .project-library-icon { display: none; }
 .sidebar:has(#sidebar-current-project:not([hidden])) .project-back-icon { display: block; }
 #sidebar-current-project { min-height: 36px; font-size: 16px; line-height: 20px; }
@@ -484,6 +487,8 @@ main:has(> .settings-dialog:not([hidden])) > .project-settings-backdrop { displa
 .storage-panel p + p { margin-top: 6px; }
 .storage-panel details { margin-top: 10px; }
 .storage-panel summary { cursor: pointer; }
+#storage-guest-list .settings-row { display: grid; grid-template-columns: minmax(0, 1fr) 88px 96px; gap: 16px; }
+.storage-guest-usage { text-align: end; font-variant-numeric: tabular-nums; }
 .storage-items { margin: 8px 0; padding-inline-start: 20px; }
 .storage-items li + li { margin-top: 4px; }
 .storage-installation-fields { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 0 12px; }

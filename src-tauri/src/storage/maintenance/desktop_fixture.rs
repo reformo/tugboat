@@ -96,6 +96,7 @@ fn exercise_desktop_storage_runtime() {
         serde_json::json!({"id":"foreign","status":"running","pid":0})
     );
     assert!(compact::inspect(&runtime).err().unwrap().contains("active"));
+    assert!(guests::inspect(&runtime, "foreign", None).is_err());
     fs::write(&foreign, br#"{"id":"foreign","status":"stopped","pid":0}"#).unwrap();
     assert_eq!(runtime.projects().unwrap().len(), 2);
     let target = runtime
@@ -105,6 +106,7 @@ fn exercise_desktop_storage_runtime() {
         .find(|project| project.name == "first")
         .unwrap();
     let _operation = crate::environment::StoreMaintenance::begin().unwrap();
+    check_guest_removal(&runtime, &store);
     let (review, _) = compact::inspect(&runtime).unwrap();
     let (before, after) = compact::apply(&runtime, &review).unwrap();
     assert!(after.allocated_bytes < before.allocated_bytes);
@@ -135,4 +137,26 @@ fn exercise_desktop_storage_runtime() {
             agent.binary()
         );
     }
+}
+
+fn check_guest_removal(runtime: &Runtime, store: &hull::Store) {
+    let instances = store.mount.join("instances");
+    let guest = instances.join("storage-check");
+    fs::create_dir(&guest).unwrap();
+    fs::write(
+        guest.join("state.json"),
+        br#"{"id":"storage-check","status":"stopped","pid":0}"#,
+    )
+    .unwrap();
+    let disk = guest.join("rootfs-upper.ext4");
+    fs::write(&disk, [7; 8192]).unwrap();
+    let (stale, _, _) = guests::inspect(runtime, "storage-check", None).unwrap();
+    fs::rename(&disk, guest.join("original")).unwrap();
+    fs::write(&disk, [8; 8192]).unwrap();
+    assert!(guests::apply(runtime, &stale).is_err());
+    assert!(disk.is_file());
+    let (reviewed, _, _) = guests::inspect(runtime, "storage-check", None).unwrap();
+    assert_eq!(guests::apply(runtime, &reviewed).unwrap(), "storage-check");
+    assert!(!guest.exists());
+    assert!(instances.join("foreign/state.json").is_file());
 }

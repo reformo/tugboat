@@ -6,6 +6,8 @@ import { appData } from '../app/app-data';
 export function initializeSidebar(resized: () => void): void {
   const shell = document.querySelector<HTMLElement>('.app-shell')!;
   const sidebar = document.getElementById('sidebar')!;
+  const navigation = document.getElementById('sidebar-navigation')!;
+  const toggle = document.querySelector<HTMLButtonElement>('#sidebar-toggle')!;
   const handle = document.getElementById('sidebar-resizer')!;
   const window = document.defaultView!;
   const minimum = 280;
@@ -31,11 +33,23 @@ export function initializeSidebar(resized: () => void): void {
     });
   }
 
+  toggle.addEventListener('click', () => {
+    const expanded = navigation.hidden;
+    if (!expanded && navigation.contains(document.activeElement)) toggle.focus({ preventScroll: true });
+    const label = expanded ? 'Hide sidebar' : 'Show sidebar';
+    navigation.hidden = !expanded;
+    toggle.setAttribute('aria-expanded', String(expanded));
+    toggle.setAttribute('aria-label', label);
+    toggle.title = label;
+    resized();
+  });
+
   handle.addEventListener('pointerdown', event => {
     if (event.button !== 0 || !drag.start(event.pointerId)) return;
     event.preventDefault();
     handle.focus();
     handle.setPointerCapture(event.pointerId);
+    toggle.disabled = true;
     shell.classList.add('resizing-sidebar');
   });
   handle.addEventListener('pointermove', event => {
@@ -47,6 +61,7 @@ export function initializeSidebar(resized: () => void): void {
   });
   handle.addEventListener('lostpointercapture', event => {
     if (!drag.end(event.pointerId)) return;
+    toggle.disabled = false;
     shell.classList.remove('resizing-sidebar');
     save();
   });

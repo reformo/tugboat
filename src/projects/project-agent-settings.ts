@@ -15,6 +15,21 @@ export interface AgentSettings {
   codex: { boundary: Boundary; options: CodexOptions };
 }
 
+const codexPresets = new Map<string, { model: string; reasoningEffort: CodexEffort }>([
+  ['repeatable-tasks', { model: 'gpt-6.2-sol', reasoningEffort: 'medium' }],
+  ['fast-work', { model: 'gpt-6.3-astra', reasoningEffort: 'low' }],
+  ['everyday-coding', { model: 'gpt-6.3-astra', reasoningEffort: 'high' }],
+  ['demanding-work', { model: 'gpt-6.3-astra', reasoningEffort: 'max' }],
+]);
+
+export function codexPresetOptions(value: string) {
+  return codexPresets.get(value);
+}
+
+export function codexPresetValue(model: string | null, reasoningEffort: string | null): string {
+  return [...codexPresets].find(([, options]) => options.model === model && options.reasoningEffort === reasoningEffort)?.[0] ?? '';
+}
+
 type Value = boolean | string;
 interface Control { id: string; read(settings: AgentSettings): Value; write(settings: AgentSettings, value: Value): AgentSettings }
 
@@ -30,6 +45,14 @@ const controls: Control[] = [
   { id: 'claude-append-system-prompt', read: settings => settings.claude.options.appendSystemPrompt ?? '', write: (settings, value) => claudeOption(settings, { appendSystemPrompt: text(value) === null ? null : String(value) }) },
   { id: 'claude-auto-mode-switch', read: settings => settings.claude.permissionMode === 'auto', write: (settings, value) => ({ ...settings, claude: { ...settings.claude, permissionMode: value ? 'auto' : 'manual' } }) },
   { id: 'claude-attribution-switch', read: settings => settings.claude.attribution === 'shown', write: (settings, value) => ({ ...settings, claude: { ...settings.claude, attribution: value ? 'shown' : 'hidden' } }) },
+  {
+    id: 'codex-preset',
+    read: ({ codex: { options } }) => codexPresetValue(options.model, options.reasoningEffort),
+    write: (settings, value) => {
+      const options = codexPresetOptions(String(value));
+      return options ? codexOption(settings, options) : settings;
+    },
+  },
   { id: 'codex-model', read: settings => settings.codex.options.model ?? '', write: (settings, value) => codexOption(settings, { model: text(value) }) },
   { id: 'codex-reasoning-effort', read: settings => settings.codex.options.reasoningEffort ?? '', write: (settings, value) => codexOption(settings, { reasoningEffort: text(value) as CodexEffort | null }) },
   { id: 'codex-brig-boundary-switch', read: settings => settings.codex.boundary === 'brig', write: (settings, value) => ({ ...settings, codex: { ...settings.codex, boundary: value ? 'brig' : 'workspace' } }) },

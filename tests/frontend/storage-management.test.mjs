@@ -11,7 +11,7 @@ const projects = [
 const report = overrides => ({
   runtime: 'Tugboat Dev', volume: 'Fixture volume', scannedAt: '2026-12-06T08:00:00Z',
   hostFree: complete(1024 * 1024), store: 'detached', storeNote: null, storeAllocation: complete(4096),
-  storeInternal: unknown, homes: { status: 'partial', bytes: 5120 }, packageCache: complete(0), projects,
+  storeInternal: unknown, homes: { status: 'partial', bytes: 5120 }, packageCache: complete(0), projects, guests: [], guestNote: null,
   ...overrides,
 });
 const before = { allocatedBytes: 4096, hostFreeBytes: 1024 * 1024, internalBytes: null };
@@ -144,4 +144,106 @@ test('Storage protects empty or denied targets and applies cleanup for the selec
   await click('storage-review-installations');
   await click('storage-apply');
   assert.match(harness.element('storage-result-message').textContent, /Removed 1 installation using 1 KiB/);
+});
+
+const guest = {
+  reference: 'tugboat-project@first', sandbox: 'brig-tugboat-project-first', projectName: 'First',
+  status: 'stopped', writableBytes: 2048, blocked: null,
+};
+const standalone = { ...guest, reference: null, projectName: null, sandbox: 'standalone', writableBytes: 0 };
+
+test('Storage pairs Brig and Hull, protects busy guests, and removes only the confirmed guest', async t => {
+  const sibling = { ...standalone, sandbox: 'sibling', status: 'running', blocked: 'Stop this guest before removal.' };
+  let guests = [guest, standalone, sibling];
+  const harness = await app(t, {
+    storage_scan: () => report({ store: 'attached', guests }),
+    storage_preview: ({ action }) => {
+      assert.deepEqual({ ...action }, { kind: 'remove-guest', sandbox: guest.sandbox, reference: guest.reference });
+      return { kind: 'remove-guest', token: 'only-first', guest };
+    },
+    storage_apply: ({ token }) => {
+      assert.equal(token, 'only-first');
+      guests = [standalone, sibling];
+      return { kind: 'remove-guest', sandbox: guest.sandbox };
+    },
+  });
+  const list = harness.element('storage-guest-list');
+  harness.element('storage-analyze').click();
+  await flush();
+  assert.equal(list.children.length, 3);
+  assert.equal(list.querySelectorAll('button').length, 2);
+  assert.match(list.textContent, /2 KiB/);
+  assert.match(list.textContent, /0 B/);
+  assert.match(list.textContent, /Stop this guest/);
+  const first = list.querySelector('button');
+  first.click();
+  await flush();
+  assert.match(harness.element('storage-review-measurement').textContent, /tugboat-project@first.*brig-tugboat-project-first/);
+  assert.match(harness.element('storage-review-scope').textContent, /persistent guest home/);
+  assert.equal(harness.dom.window.document.activeElement.id, 'storage-cancel-review');
+  harness.element('storage-cancel-review').click();
+  assert.equal(harness.dom.window.document.activeElement, first);
+  assert.equal(harness.calls.some(call => call.command === 'storage_apply'), false);
+  first.click();
+  await flush();
+  harness.element('storage-apply').click();
+  harness.element('storage-apply').click();
+  await flush();
+  assert.equal(harness.calls.filter(call => call.command === 'storage_apply').length, 1);
+  assert.match(harness.element('storage-result-message').textContent, /brig-tugboat-project-first.*compaction/);
+  assert.equal(list.children.length, 2);
+  assert.doesNotMatch(list.textContent, /tugboat-project/);
+  assert.match(list.textContent, /sibling/);
+});
+
+test('Standalone Hull removal checks the target, reports failure and ignores a canceled review', async t => {
+  const late = deferred();
+  let tries = 0;
+  const harness = await app(t, {
+    storage_scan: () => report({ store: 'attached', projects: [], guests: [standalone] }),
+    storage_preview: ({ action }) => {
+      assert.deepEqual({ ...action }, { kind: 'remove-guest', sandbox: 'standalone', reference: null });
+      if (++tries === 3) return late.promise;
+      return { kind: 'remove-guest', token: 'reviewed', guest: tries === 1 ? guest : standalone };
+    },
+    storage_apply: () => { throw new Error('Guest changed during review.'); },
+  });
+  harness.element('storage-analyze').click();
+  await flush();
+  const remove = harness.element('storage-guest-list').querySelector('button');
+  remove.click();
+  await flush();
+  assert.equal(harness.element('storage-review').hidden, true);
+  assert.match(harness.element('storage-status').textContent, /guest changed/i);
+  remove.click();
+  await flush();
+  assert.doesNotMatch(harness.element('storage-review-measurement').textContent, /Brig/);
+  assert.equal(harness.element('storage-apply').textContent, 'Remove guest');
+  harness.element('storage-apply').click();
+  await flush();
+  assert.match(harness.element('storage-status').textContent, /during review/);
+  assert.equal(harness.element('storage-result').hidden, true);
+  remove.click();
+  assert.equal(remove.textContent, 'Checking…');
+  harness.element('settings-tab-general').click();
+  assert.equal(remove.textContent, 'Remove…');
+  late.resolve({ kind: 'remove-guest', token: 'late', guest: standalone });
+  await flush();
+  assert.equal(harness.element('storage-review').hidden, true);
+  assert.equal(harness.calls.filter(call => call.command === 'storage_apply').length, 1);
+});
+
+test('Storage distinguishes unavailable, unverified and empty guest inventories', async t => {
+  const reports = [
+    report({ guests: [{ ...guest, status: 'unknown', blocked: 'Hull instance unavailable.' }] }),
+    report({ store: 'attached', guestNote: 'Unverified Brig index.' }),
+    report({ store: 'attached' }),
+  ];
+  const harness = await app(t, { storage_scan: () => reports.shift() });
+  for (const note of [/detached/, /Unverified/, /No Brig sessions/]) {
+    harness.element('storage-analyze').click();
+    await flush();
+    assert.match(harness.element('storage-guest-note').textContent, note);
+    assert.equal(harness.element('storage-guest-list').querySelector('button'), null);
+  }
 });

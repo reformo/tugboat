@@ -347,7 +347,7 @@ mod tests {
     #[test]
     fn successful_refused_and_mismatched_plans_are_checked_by_fields() {
         let fixture: Value = serde_json::from_str(include_str!(
-            "../../../../tests/fixtures/brig/v0.7.1/ready.json"
+            "../../../../tests/fixtures/brig/v0.7.5/ready.json"
         ))
         .unwrap();
         let mut plan: Value = serde_json::from_str(fixture["stdout"].as_str().unwrap()).unwrap();

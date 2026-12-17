@@ -1,15 +1,15 @@
 {
   "variant": "brig-desktop-spaces-3",
-  "version": "v0.3.2",
-  "commit": "a2312ae76e00e2c596969a7ab0cfa3d3269abbe2",
-  "commitTime": "2026-12-06T18:22:45Z",
+  "version": "v0.3.3",
+  "commit": "659701f2a4df9bb8b18a01b23a220ca19afd5165",
+  "commitTime": "2026-12-09T10:38:39Z",
   "source": {
-    "url": "https://codeload.github.com/brig-sh/hull/tar.gz/a2312ae76e00e2c596969a7ab0cfa3d3269abbe2",
-    "sha256": "d98297e1869cce11077c4650e24265bd5c50112ce37372905220dc9e0cf6488c"
+    "url": "https://codeload.github.com/brig-sh/hull/tar.gz/659701f2a4df9bb8b18a01b23a220ca19afd5165",
+    "sha256": "c9be0b332a0e4e546a75d968e3c268f6dc5371b2c996968cf0658d5ff130d797"
   },
   "go": {
-    "version": "1.27.4",
-    "url": "https://go.dev/dl/go1.27.4.darwin-arm64.tar.gz",
-    "sha256": "91a44a2b8a716600ad94a4f143e156116620db8828086a6e3602291be9bd0bb4"
+    "version": "1.27.5",
+    "url": "https://go.dev/dl/go1.27.5.darwin-arm64.tar.gz",
+    "sha256": "fc3e42ad253316ca380b8c79650e5949a2070035240bcba14020400eef19d2b0"
   }
 }

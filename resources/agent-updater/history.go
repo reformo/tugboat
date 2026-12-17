@@ -44,25 +44,88 @@ type installationHistory struct {
 	Removal            *pendingRemoval
 }
 
-func (u updater) readHistory(file string) (installationHistory, error) {
+// The second result tells the locked updater to persist recovery. Storage
+// reviews use the same recovered identities without writing to the journal.
+func (u updater) readHistory(file string) (installationHistory, bool, error) {
 	info, err := u.home.Stat(".")
 	if err != nil {
-		return installationHistory{}, err
+		return installationHistory{}, false, err
 	}
 	empty := installationHistory{Environment: u.environment, Agent: u.agent, Home: identity(info)}
 	body, err := readPrivate(file, historyLimit)
 	if errors.Is(err, os.ErrNotExist) {
-		return empty, nil
+		return empty, false, nil
 	}
 	if err != nil {
-		return empty, err
+		return empty, false, err
 	}
 	var history installationHistory
 	if json.Unmarshal(body, &history) != nil || history.Environment != empty.Environment ||
-		history.Agent != empty.Agent || history.Home != empty.Home || len(history.Entries) > retainedHistoryLimit {
-		return empty, errors.New("The verified installation history belongs to a different home or is invalid.")
+		history.Agent != empty.Agent || history.Home.Inode != empty.Home.Inode ||
+		history.Home.Device == 0 || len(history.Entries) > retainedHistoryLimit {
+		return empty, false, errors.New("The verified installation history belongs to a different home or is invalid.")
 	}
-	return history, nil
+	switch {
+	case history.Home.Device != empty.Home.Device:
+		err = u.recoverRemount(&history, empty.Home.Device)
+	case history.Pending != nil:
+		err = u.reconcileActivation(&history)
+	default:
+		return history, false, nil
+	}
+	if err != nil {
+		return empty, false, err
+	}
+	return history, true, nil
+}
+
+// macOS can assign a new device number after a restart. Translate only
+// identities from the original device. Never substitute a new inode.
+func (u updater) recoverRemount(history *installationHistory, device uint64) error {
+	entries := history.recordedInstallations()
+	for _, entry := range entries {
+		if entry.Directory.Device != history.Home.Device {
+			return errors.New("The installation history spans different devices.")
+		}
+	}
+	for _, entry := range entries {
+		entry.Directory.Device = device
+	}
+	history.Home.Device = device
+	if err := u.reconcileActivation(history); err != nil {
+		return err
+	}
+	return u.verifyRemount(*history)
+}
+
+func (history *installationHistory) recordedInstallations() []*installation {
+	var entries []*installation
+	for index := range history.Entries {
+		entries = append(entries, &history.Entries[index])
+	}
+	if history.Pending != nil {
+		entries = append(entries, &history.Pending.Next)
+	}
+	if history.Removal != nil {
+		entries = append(entries, &history.Removal.Entry)
+	}
+	return entries
+}
+
+func (u updater) verifyRemount(history installationHistory) error {
+	count := len(history.Entries)
+	if count == 0 && history.Removal == nil {
+		return nil
+	}
+	active, err := u.linkTarget()
+	if err != nil || count == 0 || active != history.Entries[count-1].Name {
+		return errors.New("The active installation does not match the remounted guest home.")
+	}
+	dir, err := u.verifyRecorded(u.home, history.Entries[count-1])
+	if err != nil {
+		return err
+	}
+	return dir.Close()
 }
 
 func readPrivate(file string, limit int64) ([]byte, error) {
@@ -158,6 +221,9 @@ func (u updater) activateVerified(file string, history *installationHistory, nam
 
 func (u updater) reconcileActivation(history *installationHistory) error {
 	pending := history.Pending
+	if pending == nil {
+		return nil
+	}
 	active, err := u.linkTarget()
 	if err != nil {
 		return err

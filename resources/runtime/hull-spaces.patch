@@ -344,13 +344,14 @@ index 5e5a5d2..8e1c750 100644
 +
 --- /dev/null
 +++ b/cmd/hull/desktop_storage.go
-@@ -0,0 +1,167 @@
+@@ -0,0 +1,219 @@
 +//go:build darwin
 +
 +package main
 +
 +import (
 +	"context"
++	"crypto/sha256"
 +	"encoding/json"
 +	"errors"
 +	"fmt"
@@ -372,7 +373,8 @@ index 5e5a5d2..8e1c750 100644
 +		case "version", "telemetry":
 +			continue
 +		}
-+		isExclusive := exclusive || command.Name == "store"
++		removing := command.Name == "rm" && os.Getenv("TUGBOAT_REVIEWED_HULL_INSTANCE") != ""
++		isExclusive := exclusive || command.Name == "store" || removing
 +		guardDesktopStoreCommands(command.Commands, isExclusive)
 +		if action := command.Action; action != nil {
 +			command.Action = func(ctx context.Context, cmd *cli.Command) error {
@@ -402,6 +404,11 @@ index 5e5a5d2..8e1c750 100644
 +				}
 +				if err := syscall.Flock(int(lease.Fd()), mode|syscall.LOCK_NB); err != nil {
 +					return errors.New("review refused: another operation is using the Hull store")
++				}
++				if removing {
++					if err := desktopRemoval(cmd, os.Getenv("TUGBOAT_REVIEWED_HULL_INSTANCE")); err != nil {
++						return err
++					}
 +				}
 +				return action(ctx, cmd)
 +			}
@@ -433,9 +440,7 @@ index 5e5a5d2..8e1c750 100644
 +	if err != nil || info.Nlink != 1 || info.Uid != uint32(os.Geteuid()) {
 +		return nil, errors.New("the reviewed backing image is unavailable")
 +	}
-+	identity := fmt.Sprintf("%d:%d:%d:%d:%d:%d:%d", uint32(info.Dev), info.Ino, info.Size,
-+		info.Mtimespec.Sec, info.Mtimespec.Nsec, info.Birthtimespec.Sec, info.Birthtimespec.Nsec)
-+	if identity != expected {
++	if desktopStamp(info) != expected {
 +		return nil, errors.New("the backing image changed after review")
 +	}
 +	mounted, err := storeIsMounted(dir)
@@ -504,6 +509,11 @@ index 5e5a5d2..8e1c750 100644
 +		instance.ID != name || instance.Status != "stopped" || instance.PID != 0 {
 +		return errors.New("a Hull instance is active or its activity is unknown")
 +	}
++	if os.Getenv("TUGBOAT_REVIEWED_HULL_INSTANCE") == name {
++		if err := checkDesktopInstance(instances, name, body); err != nil {
++			return err
++		}
++	}
 +	if len(instance.CmdLine) != 0 {
 +		active, err := unrecordedVMM(instance.CmdLine)
 +		if err != nil || active != nil {
@@ -512,15 +522,59 @@ index 5e5a5d2..8e1c750 100644
 +	}
 +	return nil
 +}
++
++func desktopStamp(info *syscall.Stat_t) string {
++	return fmt.Sprintf("%d:%d:%d:%d:%d:%d:%d", uint32(info.Dev), info.Ino, info.Size,
++		info.Mtimespec.Sec, info.Mtimespec.Nsec, info.Birthtimespec.Sec, info.Birthtimespec.Nsec)
++}
++
++// Validate the stopped instance under the exclusive lease before rm opens the store.
++func desktopRemoval(cmd *cli.Command, name string) error {
++	dir := cmd.String("store-dir")
++	if cmd.Args().Len() != 1 || cmd.Args().First() != name || cmd.Bool("force") || store.ValidateInstanceID(name) != nil {
++		return errors.New("review refused: unexpected Hull removal target")
++	}
++	review, err := readDesktopStoreReview(dir, storeImagePath(dir, defaultStoreDir()))
++	if err != nil || review == nil || os.Getenv("TUGBOAT_REVIEWED_HULL_MOUNT") == "detached" {
++		return errors.New("review refused: the mounted Hull store changed")
++	}
++	return desktopInstanceIdle(filepath.Join(dir, "instances"), name)
++}
++
++func checkDesktopInstance(instances, name string, body []byte) error {
++	path := filepath.Join(instances, name)
++	parent, err := desktopStat(instances, syscall.S_IFDIR)
++	if err != nil {
++		return err
++	}
++	dir, err := desktopStat(path, syscall.S_IFDIR)
++	if err != nil || dir.Dev != parent.Dev || dir.Uid != uint32(os.Geteuid()) {
++		return errors.New("review refused: the Hull instance directory changed")
++	}
++	disk := ""
++	info, err := desktopStat(filepath.Join(path, "rootfs-upper.ext4"), syscall.S_IFREG)
++	if err == nil {
++		disk = desktopStamp(info)
++	} else if !errors.Is(err, os.ErrNotExist) {
++		return err
++	}
++	stamp := fmt.Sprintf("%s:%x:%s", desktopStamp(dir), sha256.Sum256(body), disk)
++	if stamp != os.Getenv("TUGBOAT_REVIEWED_HULL_STAMP") {
++		return errors.New("review refused: the Hull instance changed")
++	}
++	return nil
++}
 --- /dev/null
 +++ b/cmd/hull/desktop_storage_test.go
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,103 @@
 +//go:build darwin
 +
 +package main
 +
 +import (
 +	"context"
++	"crypto/sha256"
++	"fmt"
 +	"os"
 +	"path/filepath"
 +	"strings"
@@ -581,5 +635,38 @@ index 5e5a5d2..8e1c750 100644
 +		if err := desktopStoreIdle(root); (err == nil) != row.idle {
 +			t.Errorf("state %q returned %v", row.state, err)
 +		}
++	}
++}
++
++func TestDesktopRemovalRejectsReplacedInstance(t *testing.T) {
++	instances := t.TempDir()
++	path := filepath.Join(instances, "guest")
++	if err := os.Mkdir(path, 0700); err != nil {
++		t.Fatal(err)
++	}
++	body := []byte(`{"id":"guest","status":"stopped","pid":0}`)
++	if err := os.WriteFile(filepath.Join(path, "state.json"), body, 0600); err != nil {
++		t.Fatal(err)
++	}
++	dir, err := desktopStat(path, syscall.S_IFDIR)
++	if err != nil {
++		t.Fatal(err)
++	}
++	t.Setenv("TUGBOAT_REVIEWED_HULL_INSTANCE", "guest")
++	t.Setenv("TUGBOAT_REVIEWED_HULL_STAMP", fmt.Sprintf("%s:%x:", desktopStamp(dir), sha256.Sum256(body)))
++	if err := desktopInstanceIdle(instances, "guest"); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.Rename(path, path+"-old"); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.Mkdir(path, 0700); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.WriteFile(filepath.Join(path, "state.json"), body, 0600); err != nil {
++		t.Fatal(err)
++	}
++	if err := desktopInstanceIdle(instances, "guest"); err == nil {
++		t.Fatal("accepted a replacement with the same name and state")
 +	}
 +}

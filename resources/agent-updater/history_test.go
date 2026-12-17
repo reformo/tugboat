@@ -1,10 +1,43 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
+
+func recordedHistory(t *testing.T, file string) installationHistory {
+	t.Helper()
+	body, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var history installationHistory
+	if err := json.Unmarshal(body, &history); err != nil {
+		t.Fatal(err)
+	}
+	return history
+}
+
+func simulateRemount(t *testing.T, file string) {
+	t.Helper()
+	history := recordedHistory(t, file)
+	history.Home.Device++
+	for index := range history.Entries {
+		history.Entries[index].Directory.Device++
+	}
+	if history.Pending != nil {
+		history.Pending.Next.Directory.Device++
+	}
+	if history.Removal != nil {
+		history.Removal.Entry.Directory.Device++
+	}
+	if err := saveHistory(file, history); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func historyFixture(t *testing.T, agent string) (updater, string) {
 	t.Helper()
@@ -57,7 +90,7 @@ func stagedInstallation(t *testing.T, u updater, version string) (string, manife
 
 func activateFixture(t *testing.T, u updater, file, version string) string {
 	t.Helper()
-	history, err := u.readHistory(file)
+	history, _, err := u.readHistory(file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,20 +110,62 @@ func TestInstallationHistoryRetainsOrderAcrossRepeatedVersionsAndAgents(t *testi
 	a := activateFixture(t, u, file, "1.0.0")
 	b := activateFixture(t, u, file, "2.0.0")
 	c := activateFixture(t, u, file, "3.0.0")
-	history, err := u.readHistory(file)
+	history, _, err := u.readHistory(file)
 	if err != nil || len(history.Entries) != 3 || history.Entries[0].Name != a ||
 		history.Entries[1].Name != b || history.Entries[2].Name != c {
 		t.Fatalf("lost activation sequence: %+v, %v", history, err)
 	}
 	replacement := activateFixture(t, u, file, "3.0.0")
-	history, err = u.readHistory(file)
+	history, _, err = u.readHistory(file)
 	if err != nil || len(history.Entries) != 4 || history.Entries[2].Name != c ||
 		history.Entries[3].Name != replacement || replacement == c {
 		t.Fatalf("same version replaced verified order: %+v, %v", history, err)
 	}
-	other, err := sibling.readHistory(siblingFile)
+	other, _, err := sibling.readHistory(siblingFile)
 	if err != nil || len(other.Entries) != 1 || other.Entries[0].Name != claude {
 		t.Fatalf("other agent history changed: %+v, %v", other, err)
+	}
+}
+
+func TestRemountRequiresTheSameHomeAndVerifiedActiveInstallation(t *testing.T) {
+	for _, change := range []string{"environment", "agent", "home", "device", "directory", "receipt", "link", "program"} {
+		t.Run(change, func(t *testing.T) {
+			u, file := historyFixture(t, "codex")
+			name := activateFixture(t, u, file, "1.0.0")
+			simulateRemount(t, file)
+			history := recordedHistory(t, file)
+			var err error
+			switch change {
+			case "environment":
+				history.Environment = "fedcba9876543210fedcba9876543210"
+			case "agent":
+				history.Agent = "claude"
+			case "home":
+				history.Home.Inode++
+			case "device":
+				history.Entries[0].Directory.Device++
+			case "directory":
+				history.Entries[0].Directory.Inode++
+			case "receipt":
+				history.Entries[0].Receipt = ""
+			case "link":
+				err = u.activate("another-installation")
+			case "program":
+				err = u.home.WriteFile(filepath.Join(name, u.binary()), []byte("changed"), 0700)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := saveHistory(file, history); err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := u.readHistory(file); err == nil {
+				t.Fatal("accepted unrelated or changed installation history")
+			}
+			if !reflect.DeepEqual(recordedHistory(t, file), history) {
+				t.Fatal("rejected history was overwritten")
+			}
+		})
 	}
 }
 
@@ -98,7 +173,7 @@ func TestInstallationHistoryReconcilesBothSidesOfTheLinkSwitch(t *testing.T) {
 	u, file := historyFixture(t, "codex")
 	a := activateFixture(t, u, file, "1.0.0")
 	for _, switched := range []bool{false, true} {
-		history, err := u.readHistory(file)
+		history, _, err := u.readHistory(file)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -116,11 +191,16 @@ func TestInstallationHistoryReconcilesBothSidesOfTheLinkSwitch(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		reopened, err := u.readHistory(file)
-		if err != nil {
-			t.Fatal(err)
+		reopened, recovered, err := u.readHistory(file)
+		if err != nil || !recovered {
+			t.Fatalf("could not recover activation: %v", err)
 		}
-		if err := u.reconcileActivation(&reopened); err != nil {
+		simulateRemount(t, file)
+		remounted, recovered, err := u.readHistory(file)
+		if err != nil || !recovered || !reflect.DeepEqual(remounted, reopened) {
+			t.Fatalf("remount changed recovery: %+v %v", remounted, err)
+		}
+		if err := saveHistory(file, history); err != nil {
 			t.Fatal(err)
 		}
 		if reopened.Pending != nil || (len(reopened.Entries) == 2) != switched ||
@@ -129,10 +209,7 @@ func TestInstallationHistoryReconcilesBothSidesOfTheLinkSwitch(t *testing.T) {
 		}
 	}
 	// Failed verification must leave the earlier activation and the evidence.
-	history, err := u.readHistory(file)
-	if err != nil {
-		t.Fatal(err)
-	}
+	history := recordedHistory(t, file)
 	tampered := filepath.Join(u.home.Name(), history.Pending.Next.Name, u.binary())
 	if err := os.WriteFile(tampered, []byte("tampered"), 0700); err != nil {
 		t.Fatal(err)
@@ -158,7 +235,7 @@ func TestUnknownPreUpgradeInstallationDoesNotEnterVerifiedHistory(t *testing.T) 
 		t.Fatal(err)
 	}
 	current := activateFixture(t, u, file, "2.0.0")
-	history, err := u.readHistory(file)
+	history, _, err := u.readHistory(file)
 	if err != nil || len(history.Entries) != 1 || history.Entries[0].Name != current {
 		t.Fatalf("unknown legacy directory gained activation evidence: %+v, %v", history, err)
 	}

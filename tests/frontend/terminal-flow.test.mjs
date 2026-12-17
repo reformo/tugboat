@@ -105,6 +105,37 @@ test('an earlier warning timer cannot dismiss a newer terminal warning', async (
   harness.dom.window.close();
 });
 
+test('the sidebar toggle keeps the current terminal and restores the preferred sidebar width', async t => {
+  const harness = await interfaceHarness({ load_interface_preferences: () => ({ sidebarWidth: 360 }) });
+  t.after(() => harness.dom.window.close());
+  await harness.ready; harness.element('choose-folder').click(); await flush();
+  harness.element('start-codex').click(); await flush();
+  const toggle = harness.element('sidebar-toggle');
+  const navigation = harness.element(toggle.getAttribute('aria-controls'));
+  const layout = () => harness.calls.filter(call => call.command === 'terminal_layout').at(-1).args;
+  const terminal = layout().identifier;
+  harness.element('terminal-surface').getBoundingClientRect = () => ({ x: navigation.hidden ? 44 : 360, y: 80, width: navigation.hidden ? 980 : 664, height: 500 });
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  harness.element('sidebar-resizer').focus();
+  toggle.click(); await flush();
+  assert.equal(navigation.hidden, true);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(toggle.getAttribute('aria-label'), 'Show sidebar');
+  assert.equal(harness.dom.window.document.activeElement, toggle);
+  assert.equal(layout().identifier, terminal);
+  assert.equal(layout().layout.visible, true);
+  assert.equal(layout().layout.width, 980);
+
+  toggle.click(); await flush();
+  assert.equal(navigation.hidden, false);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  assert.equal(toggle.getAttribute('aria-label'), 'Hide sidebar');
+  assert.equal(harness.element('sidebar-resizer').getAttribute('aria-valuenow'), '360');
+  assert.equal(layout().identifier, terminal);
+  assert.equal(layout().layout.width, 664);
+  assert.equal(harness.calls.some(call => call.command === 'save_interface_preferences'), false);
+});
+
 test('the sidebar reveals ten more active chats at a time and counts the whole list', async () => {
   const conversations = Array.from({ length: 23 }, (_, index) => ({ id: `chat-${index + 1}`, title: `Chat ${index + 1}`, updatedAt: 1000 - index }));
   const excluded = [

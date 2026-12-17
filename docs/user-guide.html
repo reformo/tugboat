@@ -103,8 +103,9 @@
       </ol>
       <p>On later visits, Tugboat shows saved history while it checks the environment. Tugboat starts a stopped guest automatically and reuses a verified running guest. Select <strong>New Chat</strong> during startup to open the chosen agent as soon as that agent is ready.</p>
       <p>Open the guest terminal as soon as the environment is ready. At each guest start, the Mac checks Codex CLI and Claude Code for stable releases. Open <strong>Project settings → Environment → Operations</strong> to see each agent’s active version and update result. Opening another chat or reconnecting to the running guest uses the same results.</p>
-      <p>If an update fails, Tugboat uses the last verified version that passes its chat checks. A failed first installation leaves that agent unavailable. An offline Mac reports that it could not check the latest release. The next guest start checks again.</p>
-      <p>Preparation shows its current stage and elapsed time. In the setup terminal, select <strong>Show setup output</strong> to see the full output. Select <strong>Show preparation progress</strong> to show the progress card again. Reduced motion uses a still image.</p>
+      <p>After a Mac restart, macOS can give the same disk a new device number. Tugboat checks the guest home and active installation before it updates the installation record automatically.</p>
+      <p>If a connection times out before the download starts, Tugboat retries up to twice within the original time limit. If an update fails, Tugboat uses the last verified version that passes its chat checks. A failed first installation leaves that agent unavailable. An offline Mac reports that it could not check the latest release. The next guest start checks again.</p>
+      <p>Preparation shows its current stage and elapsed time. In the setup terminal, select <strong>Show setup output</strong> to see the full output. During startup, Brig can show the current step, such as an image check, a download or the wait for the guest. Select <strong>Show preparation progress</strong> to show the progress card again. Reduced motion uses a still image.</p>
       <p>In the setup terminal, <strong>Cancel preparation</strong> stops the running setup process and cancels any pending first chat. You can cancel after Brig starts and before final verification. Cancellation preserves the project folder, guest home, and connected accounts.</p>
       <p>After a failure or cancellation, read the message and last confirmed stage. If Tugboat created a setup terminal, select <strong>View preparation output</strong> to read its diagnostics. Select <strong>Retry environment</strong> to continue.</p>
       <p><strong>Return to project</strong>, Help, and Settings leave setup running. Open <strong>Environment startup</strong> under <strong>Terminals</strong> to see progress again.</p>
@@ -161,7 +162,7 @@
             <tr><th scope="row">Image signature</th><td>Required for the project image.</td><td>Open <strong>Settings → System → Checks</strong> if image verification fails.</td></tr>
             <tr><th scope="row">Network</th><td><strong>Access allowed by policy</strong> permits guest command connections to allowed destinations. <strong>Offline</strong> blocks guest command traffic.</td><td>The setting applies to both agents. Online chats require the policy-controlled network. Browser account sign-in uses the Mac connection.</td></tr>
             <tr><th scope="row">Allowed guest hosts</th><td>Use one exact lowercase host name per line. Omit schemes, paths, ports, and wildcards.</td><td>Tugboat combines both lists in new policies. An existing project uses its saved policy.</td></tr>
-            <tr><th scope="row">Brig CLI path</th><td>Leave the field empty to check bundled Brig v0.7.1. For a custom check, enter the absolute path to a Brig v0.7.1 executable.</td><td><strong>Settings → System → Checks</strong> shows which copy Tugboat checks. Registered project environments use the Tugboat runtime.</td></tr>
+            <tr><th scope="row">Brig CLI path</th><td>Leave the field empty to check bundled Brig v0.7.5. For a custom check, enter the absolute path to a Brig v0.7.5 executable.</td><td><strong>Settings → System → Checks</strong> shows which copy Tugboat checks. Registered project environments use the Tugboat runtime.</td></tr>
             <tr><th scope="row">Enable Brig usage telemetry</th><td>Off by default.</td><td>After saving, read the saved and effective Brig preferences. Tugboat displays its own recorded session usage independently.</td></tr>
           </tbody>
         </table>
@@ -174,7 +175,7 @@
       <ul>
         <li><strong>Resources</strong>: A project uses the CPU count and memory until you save its own values in <strong>Project settings → Configuration → General</strong>. Tugboat copies the network mode into a project when you add the project.</li>
         <li><strong>Network</strong>: Tugboat writes the agent domains, the public internet switch, the package manager switch, and the additional domains to the project policy when it prepares a new project for the first time. A project that already has a policy keeps it.</li>
-        <li><strong>Agents</strong>: Tugboat copies the Claude Code and Codex options into a project when you add the project. A project that you added before keeps its own options. To change one project, use <strong>Project settings → Configuration → Agents</strong>.</li>
+        <li><strong>Agents</strong>: Tugboat copies the Claude Code and Codex options into a project when you add the project. The built-in Codex defaults are GPT-6.3 Astra and Medium reasoning. A project that you added before keeps its own options. To change one project, use <strong>Project settings → Configuration → Agents</strong>.</li>
       </ul>
       <p>The default Codex host list contains <code>auth.openai.com</code>, <code>chatgpt.com</code>, and <code>api.openai.com</code>. Claude Code starts with <code>api.anthropic.com</code>, <code>platform.claude.com</code>, and <code>claude.ai</code>. A project that downloads dependencies can require additional destinations.</p>
       <h3>Change network access for one existing environment</h3>
@@ -213,12 +214,19 @@
             <tr><th scope="row">Claude Code → Append to system prompt</th><td>Empty</td><td>Adds <code>--append-system-prompt</code> with up to 4000 characters. Claude Code records the prompt at the first request of a chat and reuses it on resume.</td></tr>
             <tr><th scope="row">Claude Code → Auto mode</th><td>On</td><td>On starts chats with <code>--permission-mode auto</code>. Claude Code decides which actions to approve without a permission request. Off starts chats with <code>--permission-mode manual</code>, and Claude Code asks before actions.</td></tr>
             <tr><th scope="row">Claude Code → Commit and pull request attribution</th><td>Off</td><td>Off adds <code>--settings</code> with empty commit and pull request attribution. On lets Claude Code add its attribution.</td></tr>
-            <tr><th scope="row">Codex → Model</th><td>Default (Codex configuration)</td><td>Adds <code>--model</code>. Choose GPT-6.3 Astra for demanding work or GPT-6.2 Sol for everyday coding. The list also includes GPT-6.1 Terra, GPT-6 Luna and older models.</td></tr>
-            <tr><th scope="row">Codex → Reasoning effort</th><td>Default</td><td>Adds <code>-c model_reasoning_effort</code> with low, medium, high, xhigh, max, or ultra. GPT-6 Luna and GPT-5.6 Luna do not support ultra.</td></tr>
+            <tr><th scope="row">Codex → Model</th><td>GPT-6.3 Astra for new projects</td><td>Adds <code>--model</code>. Choose <strong>Default (Codex configuration)</strong> to use the model from Codex. The list includes GPT-6.2 Sol, GPT-6.1 Terra, GPT-6 Luna and older models.</td></tr>
+            <tr><th scope="row">Codex → Reasoning effort</th><td>Medium for new projects</td><td>Adds <code>-c model_reasoning_effort</code> with low, medium, high, xhigh, max, or ultra. Choose <strong>Default</strong> to use the reasoning effort from Codex. GPT-6 Luna and GPT-5.6 Luna do not support ultra.</td></tr>
             <tr><th scope="row">Codex → Use the Brig boundary</th><td>On</td><td>On starts Codex with <code>--sandbox danger-full-access --ask-for-approval never</code>. Brig controls Mac folder sharing and guest network traffic. Off selects the Codex workspace sandbox with <code>workspace-write</code> and command network access disabled. The approval setting remains <code>never</code>.</td></tr>
           </tbody>
         </table>
       </div>
+      <p>Choose a Codex <strong>Preset</strong> to set both the model and reasoning effort. The presets are available in <strong>Project settings → Configuration → Agents</strong> and <strong>Settings → New projects → Agents</strong>.</p>
+      <ul>
+        <li><strong>Focused, repeatable tasks</strong> uses GPT-6.2 Sol with Medium reasoning.</li>
+        <li><strong>Fast work, vision, computer use</strong> uses GPT-6.3 Astra with Low reasoning.</li>
+        <li><strong>Everyday coding</strong> uses GPT-6.3 Astra with High reasoning.</li>
+        <li><strong>Demanding work</strong> uses GPT-6.3 Astra with Maximum reasoning.</li>
+      </ul>
       <p>Tugboat last checked the model lists on 12 December 2026. Your account determines which models you can use. The Codex list omits GPT-5.6 Sol and Terra. Tugboat can still estimate their API costs for older chats. A model that a project saved before the lists changed stays selected and shows <strong>(saved)</strong>. A guest agent that does not list a selected option in its help text cannot start or resume a chat. Clear the option to continue.</p>
       <p>Every new and resumed chat shows a status line with the model, the effort level, the input and output tokens, the context left, and the usage limits left, when the agent reports them. It is not a setting. Claude Code receives it through <code>--settings</code>, which replaces a status line from a settings file. Codex receives <code>-c tui.status_line</code>.</p>
       <p>Claude Code always runs inside the Brig boundary. If you change the mode in a running chat, read each proposed action before you answer. A guest Claude Code that does not support the selected permission mode cannot start or resume a chat.</p>
@@ -349,6 +357,15 @@
       <h2>Measure and recover runtime storage</h2>
       <p>Open <strong>Settings → Storage</strong> and select <strong>Analyze</strong>. Check the runtime, volume, scan time and free space on the host. Open a project row for its shared guest home, installation and cache breakdowns, and verified writable layer.</p>
       <p>The Hull backing allocation shows the space occupied on the host. The space used inside Hull and the writable layers are part of that image. Both agents use one guest home per project. A partial total includes the items Tugboat could measure. When Hull is detached, its internal usage is unknown.</p>
+      <h3>Remove a guest</h3>
+      <p>When Hull is detached, only Brig sessions appear. Start and stop a guest, then select <strong>Analyze</strong> to see the Hull instances.</p>
+      <ol>
+        <li>Find the guest under <strong>Brig sessions and Hull instances</strong>. Each row pairs a Brig session with its Hull instance or shows a standalone Hull instance. The size is the space that the writable disk uses inside Hull.</li>
+        <li>Save any files you need outside the guest disk. Stop the guest and select <strong>Analyze</strong> again.</li>
+        <li>Select <strong>Remove…</strong>. Check the instance name and any Brig session. Select <strong>Remove guest</strong> to permanently delete the instance and its writable disk.</li>
+      </ol>
+      <p>Brig also removes the session and its published ports. Tugboat keeps project files on the Mac, persistent guest homes, chat history and shared images. If Tugboat cannot verify the stopped guest or protect its home, the row explains why removal is unavailable.</p>
+      <p>Removal frees space inside Hull. To return unused space to the Mac, compact the Hull store.</p>
       <h3>Compact the Hull store</h3>
       <ol>
         <li>Stop guests that use the store. Close any guest terminals and wait for other Hull operations to finish.</li>
@@ -446,7 +463,7 @@
         <dt>Setup reports unexpected policies for the session</dt>
         <dd>Find the Brig profile and session in <strong>Project settings</strong>. With the Brig configuration for this Tugboat installation, run <code>brig policy check &lt;profile&gt; -n &lt;session&gt;</code> to list the effective bindings. Review each extra binding with its owner. After the conflict is corrected, select <strong>Retry setup</strong>.</dd>
         <dt>Brig reports a retired flat policy</dt>
-        <dd>Have the policy owner convert it to a <code>kind: Policy</code> document with <code>metadata</code> and <code>spec</code>. Keep its name and rules. Tugboat creates policies in this format. <a href="https://github.com/brig-sh/brig/blob/v0.7.1/docs/migration.md#policy-documents">Brig policy migration</a></dd>
+        <dd>Have the policy owner convert it to a <code>kind: Policy</code> document with <code>metadata</code> and <code>spec</code>. Keep its name and rules. Tugboat creates policies in this format. <a href="https://github.com/brig-sh/brig/blob/v0.7.5/docs/migration.md#policy-documents">Brig policy migration</a></dd>
         <dt>Environment startup fails after a plan appears</dt>
         <dd>Read the environment error in the project view. Check the Mac connection for the initial downloads. Run <strong>Brig doctor</strong>. After correcting the cause, select <strong>Retry environment</strong>.</dd>
         <dt>A saved project setting cannot be changed</dt>
@@ -506,6 +523,7 @@
           </tbody>
         </table>
       </div>
+      <p>Select <strong>Hide sidebar</strong> beside <strong>Projects</strong> to give the workspace more room. Select <strong>Show sidebar</strong> in the same place to restore it. With the button focused, press <kbd>Space</kbd> or <kbd>Enter</kbd>.</p>
       <p>Drag the sidebar’s right edge to resize it. With the divider focused, the arrow keys adjust its width. <kbd>Home</kbd> and <kbd>End</kbd> select its minimum and maximum. In Settings and Project settings, press <kbd>Tab</kbd> to move through the controls. Press <kbd>Esc</kbd> to close the dialog. Hover over a shortened project or chat title to see its full text.</p>
     </section>
   </main>

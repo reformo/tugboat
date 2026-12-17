@@ -104,7 +104,7 @@ pub(super) fn inspect(runtime: &Runtime) -> Result<(Target, Measurement), String
     Ok((target, measurement))
 }
 
-fn stamp(image: &Metadata, identity: &Identity) -> Result<String, String> {
+pub(super) fn stamp(image: &Metadata, identity: &Identity) -> Result<String, String> {
     let created = identity
         .created
         .duration_since(UNIX_EPOCH)

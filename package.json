@@ -1,7 +1,7 @@
 {
   "name": "tugboat",
   "description": "Agent Sandbox",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "private": true,
   "type": "module",
   "engines": {
@@ -21,15 +21,15 @@
     "test": "node --experimental-vm-modules --test tests/*/*.test.mjs"
   },
   "dependencies": {
-    "@tauri-apps/api": "2.12.5",
+    "@tauri-apps/api": "2.13.0",
     "three": "0.187.0",
     "zustand": "5.1.0"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "2.12.6",
+    "@tauri-apps/cli": "2.13.1",
     "@types/three": "0.187.0",
-    "jsdom": "31.0.1",
+    "jsdom": "31.3.0",
     "typescript": "7.0.2",
-    "vite": "8.3.8"
+    "vite": "8.4.4"
   }
 }

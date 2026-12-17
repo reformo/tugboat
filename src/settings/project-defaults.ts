@@ -1,4 +1,4 @@
-import { modelsWithoutUltra, showValue, type AgentSettings } from '../projects/project-agent-settings';
+import { codexPresetOptions, codexPresetValue, modelsWithoutUltra, showValue, type AgentSettings } from '../projects/project-agent-settings';
 
 interface NetworkAccess { publicInternet: boolean; hosts: { packageManagers: boolean; additional: string[] } }
 export interface ProjectDefaults { agents: AgentSettings; network: NetworkAccess }
@@ -10,7 +10,7 @@ type FieldValue = string | boolean;
 export const initialProjectDefaults: ProjectDefaults = {
   agents: {
     claude: { permissionMode: 'auto', attribution: 'hidden', options: { model: null, effort: null, fallbackModel: null, appendSystemPrompt: null } },
-    codex: { boundary: 'brig', options: { model: null, reasoningEffort: null } },
+    codex: { boundary: 'brig', options: { model: 'gpt-6.3-astra', reasoningEffort: 'medium' } },
   },
   network: { publicInternet: false, hosts: { packageManagers: false, additional: [] } },
 };
@@ -77,17 +77,28 @@ export function currentFieldValue(id: string): FieldValue {
   return input.type === 'checkbox' ? input.checked : input.value;
 }
 
-export function limitDefaultReasoning(): void {
+export function refreshDefaultCodexOptions(): void {
+  const model = field('default-codex-model').value;
   const ultra = document.querySelector<HTMLOptionElement>('#default-codex-reasoning-effort option[value="ultra"]')!;
-  ultra.disabled = modelsWithoutUltra.includes(field('default-codex-model').value);
+  ultra.disabled = modelsWithoutUltra.includes(model);
+  field('default-codex-preset').value = codexPresetValue(model, field('default-codex-reasoning-effort').value);
 }
 
-// The project Agents section owns the model lists. The defaults copy them so both stay equal.
+// The project Agents section owns the option lists. The defaults copy them so both stay equal.
 export function initializeProjectDefaults(): void {
   for (const select of document.querySelectorAll<HTMLSelectElement>('select[data-options-from]')) {
     const source = document.getElementById(select.dataset.optionsFrom!) as HTMLSelectElement;
     select.replaceChildren(...[...source.children].map(option => option.cloneNode(true)));
   }
-  field('default-codex-model').addEventListener('change', limitDefaultReasoning);
-  limitDefaultReasoning();
+  const preset = field('default-codex-preset');
+  preset.addEventListener('change', () => {
+    const options = codexPresetOptions(preset.value);
+    if (!options) return;
+    showFieldValue('default-codex-model', options.model);
+    showFieldValue('default-codex-reasoning-effort', options.reasoningEffort);
+    refreshDefaultCodexOptions();
+  });
+  field('default-codex-model').addEventListener('change', refreshDefaultCodexOptions);
+  field('default-codex-reasoning-effort').addEventListener('change', refreshDefaultCodexOptions);
+  refreshDefaultCodexOptions();
 }

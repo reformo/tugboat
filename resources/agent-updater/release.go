@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -23,7 +24,7 @@ import (
 	"strings"
 	"time"
 
-	"golang.org/x/crypto/openpgp"
+	"github.com/ProtonMail/go-crypto/openpgp"
 )
 
 //go:embed claude-code.asc
@@ -35,12 +36,35 @@ const issuer = "https://token.actions.githubusercontent.com"
 const maxPackage = 768 << 20
 
 var stableVersion = regexp.MustCompile("^(0|[1-9][0-9]{0,8})[.](0|[1-9][0-9]{0,8})[.](0|[1-9][0-9]{0,8})$")
-var client = &http.Client{Timeout: 6 * time.Minute, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+
+func vendorTransport() *http.Transport {
+	// Leave room for two more connections inside the 20-second metadata deadline.
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.DialContext = (&net.Dialer{Timeout: 6 * time.Second, KeepAlive: 30 * time.Second}).DialContext
+	return transport
+}
+
+var client = &http.Client{Transport: vendorTransport(), Timeout: 6 * time.Minute, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 	if req.URL.Scheme != "https" || len(via) > 8 {
 		return errors.New("invalid download redirect")
 	}
 	return nil
 }}
+
+func openDownload(request *http.Request) (*http.Response, error) {
+	for attempt := 0; ; attempt++ {
+		response, err := client.Do(request)
+		var failure net.Error
+		if err == nil || attempt == 2 || !errors.As(err, &failure) || !failure.Timeout() {
+			return response, err
+		}
+		select {
+		case <-request.Context().Done():
+			return nil, request.Context().Err()
+		case <-time.After(250 * time.Millisecond << attempt):
+		}
+	}
+}
 
 func download(address string, limit int64, out io.Writer) error {
 	timeout := client.Timeout
@@ -53,7 +77,7 @@ func download(address string, limit int64, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	response, err := client.Do(request)
+	response, err := openDownload(request)
 	if err != nil {
 		return errors.New("Could not reach the vendor. Check the Mac network connection.")
 	}
@@ -144,7 +168,7 @@ func claudeManifest(version string, manifest, signature []byte) (int64, string, 
 	if err != nil {
 		return 0, "", err
 	}
-	signer, err := openpgp.CheckArmoredDetachedSignature(keys, bytes.NewReader(manifest), bytes.NewReader(signature))
+	signer, err := openpgp.CheckArmoredDetachedSignature(keys, bytes.NewReader(manifest), bytes.NewReader(signature), nil)
 	if err != nil || fmt.Sprintf("%X", signer.PrimaryKey.Fingerprint) != "31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE" {
 		return 0, "", errors.New("Claude Code manifest signature verification failed.")
 	}
