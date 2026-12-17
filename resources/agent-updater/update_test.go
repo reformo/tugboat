@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -115,7 +116,8 @@ func TestBootUpdates(t *testing.T) {
 			if offline {
 				return nil, errors.New("offline")
 			}
-			body = []byte(fmt.Sprintf(`{"tag_name":"rust-v%s","prerelease":false,"draft":false}`, version))
+			payload := archive(t, version, incompatible)
+			body = []byte(fmt.Sprintf(`{"tag_name":"rust-v%s","prerelease":false,"draft":false,"assets":[{"name":"%s","size":%d,"digest":"sha256:%x"}]}`, version, codexArchive, len(payload), sha256.Sum256(payload)))
 		case strings.HasSuffix(r.URL.Path, "/stable"):
 			if offline {
 				return nil, errors.New("offline")
@@ -131,6 +133,16 @@ func TestBootUpdates(t *testing.T) {
 				return nil, errors.New("connection reset")
 			}
 			body = archive(t, version, incompatible)
+			if packages == 1 {
+				return &http.Response{StatusCode: 200, ContentLength: int64(len(body)), Body: io.NopCloser(bytes.NewReader(body[:30]))}, nil
+			}
+			if packages == 2 {
+				if r.Header.Get("Range") != "bytes=30-" {
+					return nil, errors.New("missing resume offset")
+				}
+				header := http.Header{"Content-Range": {fmt.Sprintf("bytes 30-%d/%d", len(body)-1, len(body))}}
+				return &http.Response{StatusCode: 206, Header: header, ContentLength: int64(len(body) - 30), Body: io.NopCloser(bytes.NewReader(body[30:]))}, nil
+			}
 		default:
 			return nil, errors.New("unexpected URL")
 		}
@@ -149,7 +161,7 @@ func TestBootUpdates(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	if discovery != 1 || packages != 1 {
+	if discovery != 1 || packages != 2 {
 		t.Fatalf("duplicate checks: %d %d", discovery, packages)
 	}
 	write("home/transcript", "saved chat")
@@ -165,7 +177,7 @@ func TestBootUpdates(t *testing.T) {
 		}
 		return s
 	}
-	if s := next("boot-2"); s.Result != "Current" || packages != 1 || discovery != 2 {
+	if s := next("boot-2"); s.Result != "Current" || packages != 2 || discovery != 2 {
 		t.Fatal("unchanged release", s)
 	}
 	original, _ := home.Readlink(u.link())
@@ -301,7 +313,7 @@ func TestBootUpdates(t *testing.T) {
 	defer otherHome.Close()
 	other := u
 	other.home = otherHome
-	files, err := other.ensurePackage(version)
+	files, err := other.ensurePackage(agentRelease{version: version})
 	if err != nil {
 		t.Fatal(err)
 	}

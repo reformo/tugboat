@@ -71,10 +71,11 @@ func (u updater) compatible(name, version string) error {
 	return nil
 }
 func (u updater) update(s *status, historyFile string, history *installationHistory) error {
-	version, err := discover(u.agent)
+	release, err := discover(u.agent)
 	if err != nil {
 		return err
 	}
+	version := release.version
 	s.Selected = version
 	old, name, err := u.active()
 	if err == nil && old == version && u.compatible(name, old) == nil {
@@ -82,7 +83,7 @@ func (u updater) update(s *status, historyFile string, history *installationHist
 		s.Result = "Current"
 		return nil
 	}
-	files, err := u.ensurePackage(version)
+	files, err := u.ensurePackage(release)
 	if err != nil {
 		return err
 	}

@@ -96,34 +96,34 @@ func metadata(address string, limit int64) ([]byte, error) {
 	err := download(address, limit, &b)
 	return b.Bytes(), err
 }
-func discover(agent string) (string, error) {
+
+type agentRelease struct {
+	version string
+	archive codexAsset
+}
+
+func discover(agent string) (agentRelease, error) {
 	address := claudeRepository + "/stable"
 	if agent == "codex" {
 		address = "https://api.github.com/repos/openai/codex/releases/latest"
 	}
 	data, err := metadata(address, 4<<20)
 	if err != nil {
-		return "", fmt.Errorf("Could not check the latest stable version. %w", err)
+		return agentRelease{}, fmt.Errorf("Could not check the latest stable version. %w", err)
 	}
 	return parseRelease(agent, data)
 }
-func parseRelease(agent string, data []byte) (string, error) {
-	version := strings.TrimSpace(string(data))
+func parseRelease(agent string, data []byte) (agentRelease, error) {
 	if agent == "codex" {
-		var release struct {
-			Tag               string `json:"tag_name"`
-			Draft, Prerelease *bool
-		}
-		if json.Unmarshal(data, &release) != nil || release.Draft == nil || *release.Draft || release.Prerelease == nil || *release.Prerelease || !strings.HasPrefix(release.Tag, "rust-v") {
-			return "", errors.New("Invalid stable Codex release.")
-		}
-		version = strings.TrimPrefix(release.Tag, "rust-v")
+		return parseCodexRelease(data)
 	}
+	version := strings.TrimSpace(string(data))
 	if !stableVersion.MatchString(version) {
-		return "", errors.New("Invalid stable release version.")
+		return agentRelease{}, errors.New("Invalid stable release version.")
 	}
-	return version, nil
+	return agentRelease{version: version}, nil
 }
+
 func fetchFile(address, file string, limit int64) error {
 	out, err := os.OpenFile(file, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
@@ -189,20 +189,24 @@ func claudeManifest(version string, manifest, signature []byte) (int64, string, 
 	}
 	return binary.Size, binary.Checksum, nil
 }
-func fetchCodex(version, dir, cosign string) error {
-	tag := "rust-v" + version
+func (u updater) fetchCodex(release agentRelease, dir string) error {
+	tag := "rust-v" + release.version
 	base := "https://github.com/openai/codex/releases/download/" + url.PathEscape(tag) + "/" + codexArchive
 	archive := filepath.Join(filepath.Dir(dir), "archive")
-	if err := fetchFile(base, archive, maxPackage); err != nil {
+	partial := u.packageDir(release.version) + "." + strings.TrimPrefix(release.archive.Digest, "sha256:") + ".part"
+	if err := release.archive.download(base, partial); err != nil {
 		return err
 	}
 	if err := fetchFile(base+".sigstore", archive+".sigstore", 1<<20); err != nil {
 		return err
 	}
+	if err := os.Rename(partial, archive); err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	signer := "https://github.com/openai/codex/.github/workflows/rust-release.yml@refs/tags/" + tag
-	if exec.CommandContext(ctx, cosign, "verify-blob", "--bundle", archive+".sigstore", "--certificate-identity", signer, "--certificate-oidc-issuer", issuer, archive).Run() != nil {
+	if exec.CommandContext(ctx, u.cosign, "verify-blob", "--bundle", archive+".sigstore", "--certificate-identity", signer, "--certificate-oidc-issuer", issuer, archive).Run() != nil {
 		return errors.New("Codex release signature verification failed.")
 	}
 	f, err := os.Open(archive)

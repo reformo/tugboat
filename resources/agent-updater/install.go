@@ -90,8 +90,8 @@ func receipt(dir string) (manifest, error) {
 func (u updater) packageDir(version string) string {
 	return filepath.Join(u.cache, u.agent+"-"+version)
 }
-func (u updater) ensurePackage(version string) (manifest, error) {
-	dest := u.packageDir(version)
+func (u updater) ensurePackage(release agentRelease) (manifest, error) {
+	dest := u.packageDir(release.version)
 	guard, err := lock(dest + ".lock")
 	if err != nil {
 		return nil, err
@@ -109,12 +109,7 @@ func (u updater) ensurePackage(version string) (manifest, error) {
 	if err = os.Mkdir(payload, 0700); err != nil {
 		return nil, err
 	}
-	if u.agent == "codex" {
-		err = fetchCodex(version, payload, u.cosign)
-	} else {
-		err = fetchClaude(version, payload)
-	}
-	if err != nil {
+	if err := u.fetchPackage(release, payload); err != nil {
 		return nil, err
 	}
 	files, err := inventory(payload)
@@ -132,6 +127,14 @@ func (u updater) ensurePackage(version string) (manifest, error) {
 	}
 	return files, nil
 }
+
+func (u updater) fetchPackage(release agentRelease, payload string) error {
+	if u.agent == "codex" {
+		return u.fetchCodex(release, payload)
+	}
+	return fetchClaude(release.version, payload)
+}
+
 func randomName(prefix string) string {
 	var id [12]byte
 	rand.Read(id[:])
