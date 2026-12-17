@@ -32,7 +32,8 @@ export interface Project {
     reference: string;
     mapping: { hostPort: number; guestPort: number };
     phase: 'publishing' | 'published' | 'closing';
-  } | null;
+  }[] | null;
+  githubApiAccess?: { repository: string; name: string; phase: 'saving' | 'saved' | 'revoking' } | null;
   githubAccess?: { repository: string; name: string; phase: 'saving' | 'saved' | 'revoking' } | null;
 }
 

@@ -123,6 +123,7 @@ impl FormerProject {
             removal: None,
             preview: None,
             github_access: None,
+            github_api_access: None,
             claude_attribution: crate::agents::claude::Attribution::Hidden,
             claude_permission_mode: crate::agents::claude::PermissionMode::Auto,
             codex_boundary: crate::agents::codex::Boundary::Brig,

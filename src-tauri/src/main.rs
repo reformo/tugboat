@@ -114,6 +114,7 @@ fn main() {
         .manage(relaunch)
         .manage(host::Inspection::default())
         .manage(projects::Projects::default())
+        .manage(operations::diagnostics::Review::default())
         .manage(conversations::History::default())
         .manage(usage_store::Runtime::default())
         .manage(preparation::PreparationLocks::default())
@@ -156,6 +157,7 @@ fn main() {
             projects::read_agent_settings,
             projects::save_agent_settings,
             projects::project_preview::project_preview,
+            projects::brigfile::review_brigfile,
             projects::project_preview::open_project_preview,
             projects::project_github_access::project_github_access,
             projects::project_image_update::project_image_update,
@@ -191,6 +193,8 @@ fn main() {
             operations::start_project_operation,
             network_activity::read_project_network_activity,
             operations::gateway_logs::read_project_gateway_logs,
+            operations::diagnostics::project_diagnostics,
+            operations::diagnostics::save_support_report,
             operations::gateway_logs::copy_project_gateway_logs,
             operations::stop_project,
             operations::project_environment_running,

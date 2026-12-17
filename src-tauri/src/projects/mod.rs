@@ -12,6 +12,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager, State};
 
 mod attempt;
+pub(crate) mod brigfile;
 mod environment_id;
 mod folder;
 mod guest_project_scope;
@@ -99,9 +100,11 @@ pub struct Project {
     #[serde(default)]
     pub options: Option<ProjectOptions>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) preview: Option<project_preview::Approval>,
+    pub(crate) preview: Option<project_preview::Approvals>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) github_access: Option<project_github_access::Grant>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) github_api_access: Option<project_github_access::Grant>,
     #[serde(
         default,
         skip_serializing_if = "crate::agents::claude::Attribution::is_hidden"
@@ -182,6 +185,10 @@ impl Project {
             return Ok(ledgers.join(format!("{}.json", self.id)));
         }
         Ok(ledgers.join(&self.id).join(self.environment_id.filename()))
+    }
+
+    pub(crate) fn has_github_access(&self) -> bool {
+        self.github_access.is_some() || self.github_api_access.is_some()
     }
 
     pub fn removal_pending(&self) -> bool {
@@ -636,6 +643,7 @@ impl Registry {
             options: None,
             preview: None,
             github_access: None,
+            github_api_access: None,
             claude_attribution: crate::agents::claude::Attribution::Hidden,
             claude_permission_mode: crate::agents::claude::PermissionMode::Auto,
             codex_boundary: crate::agents::codex::Boundary::Brig,
@@ -658,7 +666,7 @@ impl Registry {
         id: &str,
         environment: &EnvironmentId,
     ) -> Result<(), String> {
-        if self.environment(id, environment)?.github_access.is_some() {
+        if self.environment(id, environment)?.has_github_access() {
             return Err("Finish revoking GitHub access before removing the project record.".into());
         }
         self.projects.retain(|record| record.id != id);
@@ -1026,7 +1034,7 @@ pub async fn forget_project(
         let file = file(&app)?;
         let _file_guard = storage::lock(&file)?;
         let mut registry = Registry::load(&file)?;
-        if registry.project(&identifier)?.github_access.is_some() {
+        if registry.project(&identifier)?.has_github_access() {
             return Err(
                 "Revoke GitHub access in Project settings before forgetting this project.".into(),
             );

@@ -1,0 +1,137 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "solid": "srgb:0.96862745,0.97647059,0.98431373,1"
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "solid": "srgb:0.08627451,0.08627451,0.09803922,1"
+      }
+    }
+  ],
+  "groups": [
+    {
+      "name": "Terminal prompt",
+      "layers": [
+        {
+          "name": "Terminal prompt",
+          "image-name": "Terminal prompt.svg",
+          "glass": false,
+          "fill-specializations": [
+            {
+              "value": "automatic"
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:1.00000000,1.00000000,1.00000000,1"
+              }
+            }
+          ]
+        }
+      ],
+      "lighting": "individual",
+      "specular": false,
+      "shadow": {
+        "kind": "none",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "name": "Shield bevel",
+      "layers": [
+        {
+          "name": "Shield bevel",
+          "image-name": "Shield bevel.svg",
+          "glass": true,
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "srgb:0.62745098,0.78431373,0.99215686,1",
+                  "srgb:0.15294118,0.48627451,0.98431373,1"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.15,
+                    "y": 0.18
+                  },
+                  "stop": {
+                    "x": 0.73,
+                    "y": 0.75
+                  }
+                }
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:0.82745098,0.82745098,0.82745098,1"
+              }
+            }
+          ]
+        }
+      ],
+      "lighting": "individual",
+      "specular": "inside",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.24
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      },
+      "translucency-specializations": [
+        {
+          "appearance": "tinted",
+          "value": {
+            "enabled": true,
+            "value": 0.42
+          }
+        }
+      ]
+    },
+    {
+      "name": "Shield face",
+      "layers": [
+        {
+          "name": "Shield face",
+          "image-name": "Shield face.svg",
+          "glass": false,
+          "fill-specializations": [
+            {
+              "value": "automatic"
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:0.06,0.06,0.06,1"
+              }
+            }
+          ]
+        }
+      ],
+      "lighting": "individual",
+      "specular": false,
+      "shadow": {
+        "kind": "none",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}

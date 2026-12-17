@@ -31,6 +31,17 @@ impl SandboxInventory {
         sandbox: &str,
         home: &Path,
     ) -> Result<Option<bool>, String> {
+        Ok(self
+            .selected(project, sandbox, home)?
+            .map(|row| row["state"] == "running"))
+    }
+
+    pub(super) fn selected(
+        &self,
+        project: &Project,
+        sandbox: &str,
+        home: &Path,
+    ) -> Result<Option<&Value>, String> {
         let reference = project.reference();
         let mut targets = self
             .0
@@ -47,8 +58,7 @@ impl SandboxInventory {
             return Err("The Brig guest does not match the selected project. Review the session before continuing.".into());
         }
         match target["state"].as_str() {
-            Some("running") => Ok(Some(true)),
-            Some("stopped") => Ok(Some(false)),
+            Some("running" | "stopped") => Ok(Some(target)),
             _ => Err(
                 "Could not verify the project's Brig guest. Check the environment and retry."
                     .into(),

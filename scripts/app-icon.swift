@@ -27,25 +27,8 @@ let project = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deleti
 let tauri = project.appendingPathComponent("src-tauri")
 let icons = tauri.appendingPathComponent("icons")
 let output = URL(fileURLWithPath: arguments[0], isDirectory: true)
-let document = output.appendingPathComponent("AppIcon.icon")
-let assets = document.appendingPathComponent("Assets")
-try FileManager.default.createDirectory(at: assets, withIntermediateDirectories: true)
-
-let artwork = try Data(contentsOf: project.appendingPathComponent("tugboat-logo-1024.png"))
-try artwork.write(to: assets.appendingPathComponent("shield.png"), options: .atomic)
-let settings: [String: Any] = [
-    "fill": ["solid": "srgb:0.969,0.976,0.984,1"],
-    "groups": [[
-        "name": "shield",
-        "layers": [["name": "shield", "image-name": "shield.png", "glass": false]],
-        "specular": false,
-        "shadow": ["kind": "neutral", "opacity": 0],
-        "translucency": ["enabled": false, "value": 0.5]
-    ]],
-    "supported-platforms": ["squares": ["macOS"]]
-]
-try JSONSerialization.data(withJSONObject: settings, options: [.prettyPrinted, .sortedKeys])
-    .write(to: document.appendingPathComponent("icon.json"), options: .atomic)
+let document = icons.appendingPathComponent("AppIcon.icon")
+try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
 
 let config = try Data(contentsOf: tauri.appendingPathComponent("tauri.conf.json"))
 let root = try JSONSerialization.jsonObject(with: config) as? [String: Any]

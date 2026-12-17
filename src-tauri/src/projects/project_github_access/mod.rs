@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 use tauri::{AppHandle, Manager};
 
+mod api;
 mod broker;
 mod keychain;
 mod policy;
@@ -17,15 +18,33 @@ mod state;
 mod tests;
 use keychain::Keychain;
 pub(crate) use policy::verify_plan;
+pub use state::Access;
 pub(crate) use state::Grant;
 use state::Phase;
 
-pub(crate) fn approved_policy(project: &Project) -> Option<&str> {
+pub(crate) fn approved_policies(project: &Project) -> impl Iterator<Item = &str> {
     project
         .github_access
-        .as_ref()
+        .iter()
+        .chain(project.github_api_access.iter())
         .filter(|grant| grant.phase == Phase::Saved)
         .map(|grant| grant.name.as_str())
+}
+
+pub(super) fn validate_grants(
+    project: &str,
+    fetch: Option<&Grant>,
+    api: Option<&Grant>,
+) -> Result<(), String> {
+    if fetch.is_some_and(|grant| grant.access != Access::Fetch)
+        || api.is_some_and(|grant| grant.access != Access::Api)
+    {
+        return Err("The saved GitHub permission does not match its grant.".into());
+    }
+    for grant in fetch.into_iter().chain(api) {
+        grant.validate(project)?;
+    }
+    Ok(())
 }
 
 pub(super) fn revoke_for_removal(
@@ -47,21 +66,27 @@ fn revoke_for_removal_with(
     let _lock = storage::lock(file)?;
     let mut registry = Registry::load(file)?;
     let project = registry.environment(&target.id, &target.environment_id)?;
-    if project.github_access.is_none() {
+    if !project.has_github_access() {
         return Ok(());
     }
     project.check_path()?;
     let keychain = keychain()?;
-    apply(
-        &mut registry,
-        file,
-        &project,
-        settings,
-        brig,
-        &keychain,
-        Action::Revoke,
-        None,
-    )?;
+    for access in [Access::Api, Access::Fetch] {
+        let current = registry.environment(&target.id, &target.environment_id)?;
+        if access.grant(&current).is_some() {
+            apply(
+                &mut registry,
+                file,
+                &current,
+                settings,
+                brig,
+                &keychain,
+                access,
+                Action::Revoke,
+                None,
+            )?;
+        }
+    }
     Ok(())
 }
 
@@ -98,6 +123,7 @@ pub async fn project_github_access(
     app: AppHandle,
     identifier: String,
     environment_id: EnvironmentId,
+    access: Option<Access>,
     action: Action,
     repository: Option<String>,
     token: Option<String>,
@@ -144,6 +170,7 @@ pub async fn project_github_access(
             &settings,
             &brig,
             &keychain,
+            access.unwrap_or_default(),
             action,
             input,
         )
@@ -159,17 +186,16 @@ fn apply(
     settings: &settings::Settings,
     brig: &Brig,
     keychain: &Keychain,
+    access: Access,
     action: Action,
     input: Option<(String, Vec<u8>)>,
 ) -> Result<View, String> {
     let scope = policy::Scope::read(brig, project, settings)?;
-    let existing = project.github_access.as_ref();
+    let existing = access.grant(project);
+    scope.check_routes(project)?;
     let (present, attached) = match existing {
         Some(grant) => scope.observe(brig, project, grant)?,
-        None => {
-            scope.verify_no_route()?;
-            (false, false)
-        }
+        None => (false, false),
     };
     match action {
         Action::Read => {
@@ -186,6 +212,7 @@ fn apply(
                         && attached
                         && keychain.contains(&grant.name)?
                         && scope.keychain_available()
+                        && scope.permits(grant)
                     {
                         Status::Saved
                     } else {
@@ -198,6 +225,10 @@ fn apply(
         Action::Save => {
             let (repository, token) = input.ok_or("The GitHub token is missing.")?;
             scope.require_stopped()?;
+            access.require_other_grant_ready(project)?;
+            if access == Access::Api {
+                scope.require_api_policy(project)?;
+            }
             if settings.network_name() != "isolated"
                 || project.policy.is_none()
                 || project.policy_detached
@@ -218,7 +249,7 @@ fn apply(
                     )
                 }
                 Some(grant) => grant.clone(),
-                None => Grant::new(&project.id, repository)?,
+                None => Grant::new(&project.id, repository, access)?,
             };
             let key_exists = keychain.contains(&grant.name)?;
             if existing.is_none()
@@ -233,7 +264,7 @@ fn apply(
                 );
             }
             grant.phase = Phase::Saving;
-            persist(registry, file, project, Some(&grant))?;
+            persist(registry, file, project, access, Some(&grant))?;
             keychain.write(&grant.name, token, key_exists)?;
             if !present {
                 policy::create(brig, &grant)?;
@@ -243,12 +274,15 @@ fn apply(
             }
             grant.phase = Phase::Saved;
             let mut saved = project.clone();
-            saved.github_access = Some(grant.clone());
+            match access {
+                Access::Fetch => saved.github_access = Some(grant.clone()),
+                Access::Api => saved.github_api_access = Some(grant.clone()),
+            }
             let plan = brig
                 .plan(&saved, settings)
                 .map_err(|_| "Could not verify the saved GitHub access.")?;
             policy::verify_plan(brig, &saved, &plan)?;
-            persist(registry, file, project, Some(&grant))?;
+            persist(registry, file, project, access, Some(&grant))?;
             Ok(view(project, Some(&grant), Status::Saved, false))
         }
         Action::Revoke => {
@@ -256,17 +290,21 @@ fn apply(
                 return Ok(view(project, None, Status::None, scope.running));
             };
             grant.phase = Phase::Revoking;
-            persist(registry, file, project, Some(&grant))?;
+            persist(registry, file, project, access, Some(&grant))?;
             if attached {
                 policy::bind(brig, project, &grant, "detach")?;
             }
-            policy::Scope::read(brig, project, settings)?.verify_no_route()?;
+            let detached = policy::Scope::read(brig, project, settings)?;
+            detached.check_routes(project)?;
+            if detached.is_attached(&grant.name)? {
+                return Err("Brig still reports the revoked GitHub policy.".into());
+            }
             broker::revoke(brig, &scope.sandbox)?;
             if present {
                 policy::remove(brig, &grant)?;
             }
             keychain.delete(&grant.name)?;
-            persist(registry, file, project, None)?;
+            persist(registry, file, project, access, None)?;
             Ok(view(project, None, Status::None, scope.running))
         }
     }
@@ -276,14 +314,18 @@ fn persist(
     registry: &mut Registry,
     file: &Path,
     project: &Project,
+    access: Access,
     grant: Option<&Grant>,
 ) -> Result<(), String> {
-    registry
+    let record = registry
         .projects
         .iter_mut()
         .find(|record| record.id == project.id)
-        .ok_or("Project not found.")?
-        .github_access = grant.cloned();
+        .ok_or("Project not found.")?;
+    match access {
+        Access::Fetch => record.github_access = grant.cloned(),
+        Access::Api => record.github_api_access = grant.cloned(),
+    }
     registry.validate()?;
     storage::write(file, registry)
 }

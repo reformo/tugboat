@@ -115,6 +115,21 @@
         <p class="source"><a href="../src/main.ts">Automatic startup and retry</a> · <a href="../tests/frontend/frontend-flow.test.mjs">First-chat checks</a></p>
       </article>
 
+      <article id="adr-037">
+        <h3>ADR-037 · Keep the shared guest while managed MCP requires Claude Code’s profile</h3>
+        <dl>
+          <dt>Decision</dt>
+          <dd>Keep the shared environment in <a href="#adr-022">ADR-022</a>. Keep the check that refuses managed Model Context Protocol (MCP) servers on this profile.</dd>
+          <dt>Evidence from 17 December 2026</dt>
+          <dd>Brig Community 0.7.5 started a disposable <code>tugboat-project</code> guest. With a local MCP policy attached, Brig refused the plan and exited with code 1 on launch. The Brig function <code>mcpWired</code> accepts the <code>claude-code</code> profile or a target that uses <code>builtin:claude-code</code>. Brig passes the proxy configuration to that launcher. Starting Claude Code inside the shared guest does not use that launcher.</dd>
+          <dt>Consequence</dt>
+          <dd>Changing the profile would change the registered Brig reference. A second guest needs its own lifecycle, home, policy and account access. Existing chats must still resume in their original environment. No connector or migration is active.</dd>
+          <dt>Product decision · 17 December 2026</dt>
+          <dd>Keep one shared guest for Codex and Claude Code. Put the managed MCP pilot on hold. Resume only on explicit instruction. Verify support for the shared profile before implementation.</dd>
+        </dl>
+        <p class="source"><a href="brig-community-integration-plan.html#managed-mcp">Phase 5 evidence</a> · <a href="../src-tauri/src/environment/managed_profile.rs">Profile validation</a> · <a href="../src-tauri/src/platform/brig/mod.rs">Plan validation</a></p>
+      </article>
+
       <article id="adr-022">
         <h3>ADR-022 · Give each project one shared Brig environment</h3>
         <p>This decision replaces the per-agent environment model in <a href="#adr-004">ADR-004</a> and the historical import in <a href="#adr-015">ADR-015</a>.</p>

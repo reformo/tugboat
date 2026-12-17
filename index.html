@@ -94,6 +94,12 @@
               <p id="preparation-status" class="support-text" role="status"></p>
               <button class="secondary-button" id="retry-preparation" hidden>Retry setup</button>
               <details id="sharing-plan" hidden><summary>Sharing and execution plan</summary><dl id="sharing-plan-values" class="plan-values"></dl></details>
+              <div class="action-row">
+                <button id="review-brigfile" class="secondary-button" type="button">Review Brigfile</button>
+                <select id="brigfile-target" class="text-field" hidden aria-label="Brigfile target"></select>
+              </div>
+              <p id="brigfile-status" class="support-text" role="status"></p>
+              <pre id="brigfile-plan" aria-label="Brigfile target plan" tabindex="0" hidden></pre>
             </details>
             <details class="settings-pane" id="project-resources"><summary>General</summary>
               <form id="project-preferences"><fieldset id="project-preference-fields" class="loading-fields" disabled>
@@ -193,8 +199,13 @@
               </fieldset>
             </details>
             <details class="settings-pane" id="project-github-access"><summary>GitHub</summary>
-              <h3 class="pane-title">Repository fetch access</h3>
-              <p class="pane-description">Grant both agents fetch-only access to one repository. Tugboat saves the token in the Mac Keychain.</p>
+              <h3 class="pane-title">GitHub access</h3>
+              <label class="field-label" for="github-permission">Permission for both agents</label>
+              <select class="text-field" id="github-permission">
+                <option value="fetch">Repository fetch access</option>
+                <option value="api">GitHub API read access</option>
+              </select>
+              <p class="pane-description" id="github-scope">Grant fetch and clone access to one repository. Tugboat saves the token in the Mac Keychain.</p>
               <form id="project-github-form" autocomplete="off">
                 <div class="field-pair">
                   <div><label class="field-label" for="project-github-repository">GitHub repository</label><input id="project-github-repository" class="text-field" type="text" placeholder="owner/repository" maxlength="140" spellcheck="false" required></div>
@@ -207,7 +218,22 @@
               <p id="project-github-status" class="support-text" role="status"></p>
               <details class="advanced-actions pane-guide">
                 <summary>GitHub access guide</summary>
-                <p class="support-text">GitHub access lets Codex and Claude Code fetch one GitHub repository from the guest. Brig keeps the token on this Mac and adds it to each request. The guest never receives the token.</p>
+                <h4 class="guide-title">Read issues and pull requests</h4>
+                <p class="support-text">Select GitHub API read access. Save a separate read token and prepare the guest. In the guest terminal, replace <code>owner/repository</code> with the saved name. Use <code>pulls</code> for pull requests.</p>
+                <pre>python3 -I - &lt;&lt;'PY'
+import http.client, os
+client = http.client.HTTPSConnection("github-api.brig.internal", timeout=15)
+client.request("GET", "/api/v3/repos/owner/repository/issues", headers={
+    "Authorization": "token " + os.environ["GH_ENTERPRISE_TOKEN"],
+    "User-Agent": "Tugboat"
+})
+response = client.getresponse()
+print(response.status, response.read().decode())
+client.close()
+PY</pre>
+                <p class="support-text">With GitHub CLI installed in the guest, run <code>gh api repos/owner/repository/issues</code> or <code>gh api repos/owner/repository/pulls</code>. Append a numeric item ID to read one item. Use the saved repository spelling. The broker permits GET requests on these paths. Revocation invalidates the current broker session. Start a fresh guest command to use any remaining grant.</p>
+                <h4 class="guide-title">Repository fetch access</h4>
+                <p class="support-text">Fetch access lets Codex and Claude Code fetch one GitHub repository from the guest. Brig keeps the token on this Mac and adds it to each request. The guest never receives the token.</p>
                 <h4 class="guide-title">When to use it</h4>
                 <ul class="guide-list">
                   <li>The project repository is private, and an agent must run <code>git fetch</code> or <code>git pull</code> to get new commits.</li>
@@ -224,7 +250,7 @@
                 </ol>
                 <h4 class="guide-title">Limits</h4>
                 <ul class="guide-list">
-                  <li>Only fetch and clone work. <code>git push</code>, the GitHub API, the <code>gh</code> command, issues and pull requests do not work through this access.</li>
+                  <li>The fetch grant covers fetch and clone. Select GitHub API read access to manage issue and pull request reads.</li>
                   <li>Only the saved repository works. A fetch from a different repository is refused. To change the repository, select <strong>Revoke access</strong> and save the new repository.</li>
                   <li>The network mode must be <strong>Access allowed by policy</strong>, and the project policy must be attached. Offline mode does not support GitHub access.</li>
                   <li>The GitHub access policy denies all other destinations. You cannot use it together with <strong>Enable all public internet access</strong> in Network.</li>
@@ -241,15 +267,16 @@
             </details>
             <details class="settings-pane" id="project-preview-section"><summary>Web preview</summary>
               <h3 class="pane-title">Local web preview</h3>
-              <p class="pane-description">Publish one TCP port from this project on this Mac.</p>
+              <p class="pane-description">Publish local TCP ports for this project. Each Mac port connects to one guest service.</p>
               <form id="publish-project-preview">
                 <div class="field-pair">
                   <div><label class="field-label" for="preview-host-port">Mac port</label><input id="preview-host-port" class="text-field" type="number" min="1" max="65535" step="1" required></div>
                   <div><label class="field-label" for="preview-guest-port">Guest port</label><input id="preview-guest-port" class="text-field" type="number" min="1" max="65535" step="1" required></div>
                 </div>
-                <div class="action-row"><button class="secondary-button" type="submit" id="publish-preview-port">Publish preview</button><button class="secondary-button" type="button" id="check-preview-port">Check preview</button><button class="secondary-button" type="button" id="open-preview-browser" disabled>Open in browser</button><button class="secondary-button" type="button" id="close-preview-port" disabled>Close preview</button></div>
+                <div class="action-row"><button class="secondary-button" type="submit" id="publish-preview-port">Publish preview</button><button class="secondary-button" type="button" id="check-preview-port">Check preview</button></div>
               </form>
               <p id="project-preview-status" class="support-text" role="status"></p>
+              <div id="preview-mappings"></div>
               <details class="advanced-actions pane-guide">
                 <summary>Web preview guide</summary>
                 <p class="support-text">The preview connects a port on this Mac to a port in the project guest. Your Mac browser and tools can then reach a server that runs in the guest.</p>
@@ -270,7 +297,7 @@
                 <h4 class="guide-title">Limits</h4>
                 <ul class="guide-list">
                   <li>Only this Mac can open the preview. Other devices on your network cannot reach it.</li>
-                  <li>Each project publishes one port. Close the preview before you select different ports. A Mac port can serve only one project.</li>
+                  <li>Repeat these steps for each service. Close a preview before reusing its Mac port.</li>
                   <li><strong>Check preview</strong> expects a plain HTTP response. A server that answers only HTTPS shows as not responding.</li>
                   <li>The preview does not change the network policy. It does not give the guest access to services on this Mac.</li>
                   <li>When the environment stops, Tugboat keeps the approved port. Brig opens it again when the environment starts.</li>
@@ -323,6 +350,14 @@
               <p id="project-gateway-log-status" class="support-text" role="status"></p>
               <pre id="project-gateway-log" role="region" aria-label="Recent project gateway logs" tabindex="0" hidden></pre>
               <button class="secondary-button" id="copy-project-gateway-logs" hidden disabled>Copy gateway logs</button>
+              <h4>Last boot and support report</h4>
+              <p class="support-text">Review the recorded boot and gateway summary before saving a local copy. The current plan is in Overview.</p>
+              <div class="action-row">
+                <button class="secondary-button" id="read-diagnostics" aria-controls="diagnostics-preview">Review last boot</button>
+                <button class="secondary-button" id="save-diagnostics" disabled>Export support report…</button>
+              </div>
+              <p class="support-text" id="diagnostics-status" role="status"></p>
+              <pre id="diagnostics-preview" tabindex="0" aria-label="Support report preview" hidden></pre>
               <h4 class="group-title">Stop or remove</h4>
               <section id="stop-impact" hidden aria-labelledby="stop-impact-heading">
                 <p id="stop-impact-heading" class="support-text">Stop will end these running processes.</p>

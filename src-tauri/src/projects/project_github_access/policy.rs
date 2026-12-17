@@ -1,4 +1,4 @@
-use super::{Grant, Phase};
+use super::{api, Access, Grant, Phase};
 use crate::{
     desktop::settings::Settings,
     platform::brig::{Brig, PlanPaths},
@@ -78,16 +78,59 @@ impl Scope {
         if attached && policy.is_none() {
             return Err(REVIEW.into());
         }
-        check_routes(&self.plan["data"], attached)?;
         Ok((policy.is_some(), attached))
     }
 
-    pub(super) fn verify_no_route(&self) -> Result<(), String> {
-        check_routes(&self.plan["data"], false)
+    pub(super) fn check_routes(&self, project: &Project) -> Result<(), String> {
+        let data = &self.plan["data"];
+        let mut expected = Vec::new();
+        for grant in project
+            .github_access
+            .iter()
+            .chain(project.github_api_access.iter())
+        {
+            if self.is_attached(&grant.name)? {
+                expected.push(grant.access.route());
+            }
+        }
+        if expected.is_empty() && data["broker"].is_null() {
+            return Ok(());
+        }
+        let routes = data["broker"]["routes"].as_array().ok_or(REVIEW)?;
+        if expected.is_empty()
+            || routes.len() != expected.len()
+            || expected
+                .iter()
+                .any(|name| !routes.iter().any(|route| route == *name))
+        {
+            return Err(REVIEW.into());
+        }
+        Ok(())
+    }
+
+    pub(super) fn permits(&self, grant: &Grant) -> bool {
+        grant.access == Access::Fetch || api::require_route(&self.plan["data"]).is_ok()
     }
 
     pub(super) fn keychain_available(&self) -> bool {
         verify_keychain_resolution(&self.plan).is_ok()
+    }
+
+    pub(super) fn require_api_policy(&self, project: &Project) -> Result<(), String> {
+        let link = project
+            .policy
+            .as_ref()
+            .ok_or("Prepare the project policy first.")?;
+        let data = &self.plan["data"];
+        if !self.is_attached(&link.name)?
+            || data["egress"]["default"] != "deny"
+            || data["posture"] != "isolated"
+        {
+            return Err(
+                "Use an attached, isolated project policy that denies access by default.".into(),
+            );
+        }
+        Ok(())
     }
 
     pub(super) fn require_stopped(&self) -> Result<(), String> {
@@ -97,39 +140,33 @@ impl Scope {
         Ok(())
     }
 
-    fn is_attached(&self, name: &str) -> Result<bool, String> {
+    pub(super) fn is_attached(&self, name: &str) -> Result<bool, String> {
         let policies = self.plan["data"]["policies"].as_array().ok_or(REVIEW)?;
         Ok(policies.iter().any(|policy| policy == name))
     }
 }
 
-fn check_routes(data: &Value, attached: bool) -> Result<(), String> {
-    if attached && data["broker"]["routes"] == serde_json::json!(["github"]) {
-        return Ok(());
-    }
-    if !attached && data["broker"].is_null() {
-        return Ok(());
-    }
-    Err(REVIEW.into())
-}
-
 pub(crate) fn verify_plan(brig: &Brig, project: &Project, plan: &Value) -> Result<(), String> {
-    let Some(grant) = &project.github_access else {
-        return check_routes(&plan["data"], false);
-    };
-    if grant.phase != Phase::Saved {
-        return Err(
-            "Finish the GitHub access change in Project settings before preparing the environment."
-                .into(),
-        );
-    }
     let scope = Scope {
         running: false,
         sandbox: String::new(),
         plan: plan.clone(),
     };
-    if scope.observe(brig, project, grant)? != (true, true) {
-        return Err(REVIEW.into());
+    scope.check_routes(project)?;
+    for grant in project
+        .github_access
+        .iter()
+        .chain(project.github_api_access.iter())
+    {
+        if grant.phase != Phase::Saved {
+            return Err("Finish the GitHub access change in Project settings before preparing the environment.".into());
+        }
+        if scope.observe(brig, project, grant)? != (true, true) {
+            return Err(REVIEW.into());
+        }
+        if grant.access == Access::Api {
+            api::require_route(&plan["data"])?;
+        }
     }
     verify_keychain_resolution(plan)
 }
@@ -149,7 +186,7 @@ pub(super) fn verify_keychain_resolution(plan: &Value) -> Result<(), String> {
 
 pub(super) fn create(brig: &Brig, grant: &Grant) -> Result<(), String> {
     let editor = PolicyEditor::create_document(grant.source().to_string().as_bytes())
-        .map_err(|_| "Could not prepare the GitHub fetch policy.")?;
+        .map_err(|_| "Could not prepare the GitHub access policy.")?;
     let mut editing = brig.clone();
     for key in ["EDITOR", "VISUAL"] {
         editing
@@ -165,7 +202,7 @@ pub(super) fn create(brig: &Brig, grant: &Grant) -> Result<(), String> {
             &["policy".into(), "create".into(), grant.name.clone()],
             None,
         )
-        .map_err(|_| "Brig could not create the GitHub fetch policy.")?;
+        .map_err(|_| "Brig could not create the GitHub access policy.")?;
     if !brig
         .policy(&grant.name)
         .map_err(|_| REVIEW)?

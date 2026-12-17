@@ -92,3 +92,41 @@ test('drops a saved token handoff when the selected project changes during stop'
   assert.equal(harness.calls.some(call => call.command === 'project_github_access' && call.args.action === 'save'), false);
   assert.equal(harness.element('project-github-token').value, '');
 });
+
+test('manages the API permission separately and clears the token on cancellation', async t => {
+  const access = new Map([['fetch', 'demo/source']]);
+  const harness = await setup(t, {
+    project_github_access: ({ identifier, action, repository, token, access: selected }) => {
+      if (action === 'save') {
+        assert.equal(selected, 'api');
+        assert.equal(token, synthetic);
+        access.set(selected, repository);
+      }
+      if (action === 'revoke') access.delete(selected);
+      return view(identifier, access.has(selected) ? 'saved' : 'none', access.get(selected));
+    },
+  });
+  await openSettings(harness, project);
+  const permission = harness.element('github-permission');
+  const change = async selected => {
+    permission.value = selected;
+    permission.dispatchEvent(new harness.dom.window.Event('change'));
+    await flush();
+  };
+  await change('api');
+  assert.match(harness.element('github-scope').textContent, /GET requests only/);
+  enter(harness);
+  await flush();
+  assert.match(harness.element('project-github-status').textContent, /API read access is saved/);
+  enter(harness);
+  await flush();
+  harness.element('revoke-project-github').click();
+  await flush();
+  assert.equal(access.has('api'), false);
+  await change('fetch');
+  assert.equal(harness.element('project-github-repository').value, 'demo/source');
+  await change('api');
+  harness.element('project-github-token').value = synthetic;
+  harness.element('cancel-project-github').click();
+  assert.equal(harness.element('project-github-token').value, '');
+});

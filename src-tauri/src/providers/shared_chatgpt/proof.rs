@@ -25,7 +25,7 @@ pub(crate) fn with_access_copy<T>(
     if checked.project.image_ref != CANDIDATE_IMAGE
         || data["image"]["ref"] != CANDIDATE_IMAGE
         || checked.project.policy_detached
-        || checked.project.github_access.is_some()
+        || checked.project.has_github_access()
         || policy.fingerprint.as_deref() != Some(brig::fingerprint(&document)?.as_str())
         || !environment::is_running(&checked.brig, &checked.project, &checked.paths)?
     {

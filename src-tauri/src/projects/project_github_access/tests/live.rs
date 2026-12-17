@@ -42,6 +42,7 @@ impl Drop for OwnedHostPolicy<'_> {
 }
 
 struct GrantCleanup<'a> {
+    access: Access,
     proof: &'a Proof,
     keychain: &'a Keychain,
     project: &'a Project,
@@ -59,6 +60,7 @@ impl GrantCleanup<'_> {
             &self.proof.settings,
             &self.proof.brig,
             self.keychain,
+            self.access,
             action,
             input,
         )
@@ -67,9 +69,7 @@ impl GrantCleanup<'_> {
 impl Drop for GrantCleanup<'_> {
     fn drop(&mut self) {
         if self.change(Action::Revoke, None).is_err() {
-            eprintln!(
-                "Synthetic GitHub grant cleanup requires review in the disposable proof records."
-            );
+            eprintln!("GitHub grant cleanup requires review in the disposable proof records.");
         }
     }
 }
@@ -77,16 +77,31 @@ impl Drop for GrantCleanup<'_> {
 #[test]
 #[ignore = "requires the managed disposable preview proof guests, a native Mac Keychain and cached signed image"]
 fn saves_and_revokes_a_synthetic_git_grant_through_the_native_service() {
+    exercise_grants(None);
+}
+
+#[test]
+#[ignore = "requires two disposable preview guests, Linux ARM64 gh and an authorized read token for reformo/tugboat"]
+fn reads_issues_and_pulls_with_a_separate_api_grant() {
+    let token = std::env::var("TUGBOAT_GITHUB_TEST_TOKEN").expect("Supply a dedicated test token.");
+    exercise_grants(Some(keychain::token(token).unwrap()));
+}
+
+fn exercise_grants(api_token: Option<Vec<u8>>) {
     let root = PathBuf::from(
         std::env::var_os("TUGBOAT_GITHUB_ACCESS_PROOF_ROOT")
             .expect("Set the private proof directory."),
     );
     let records = Fixture::new();
     let mut proof = Proof::new(&root, records.0.join("projects.json"));
-    proof.brig.enable_proof_keychain(&root).unwrap();
     let mut registry = Registry::default();
     let mut first = register(&mut registry, &root, "a");
     let sibling = register(&mut registry, &root, "b");
+    proof.brig = proof
+        .brig
+        .for_project(&first, &root.join("profiles"))
+        .unwrap();
+    proof.brig.enable_proof_keychain(&root).unwrap();
     let inventory = proof.inventory();
     let rows = inventory["data"]["sandboxes"].as_array().unwrap();
     assert_eq!(rows.len(), 2);
@@ -146,6 +161,7 @@ fn saves_and_revokes_a_synthetic_git_grant_through_the_native_service() {
     owned.bind("attach", &owned.name).unwrap();
     let keychain = Keychain::host().unwrap();
     let changes = GrantCleanup {
+        access: Access::Fetch,
         proof: &proof,
         keychain: &keychain,
         project: &first,
@@ -228,9 +244,48 @@ fn saves_and_revokes_a_synthetic_git_grant_through_the_native_service() {
     let refused = changes.change(Action::Read, None);
     storage::write_bytes_existing(&grant_file, &source).unwrap();
     assert!(refused.unwrap_err().contains("changed outside Tugboat"));
+    let api = GrantCleanup {
+        access: Access::Api,
+        proof: &proof,
+        keychain: &keychain,
+        project: &first,
+    };
+    let api_grant = api_token.map(|token| {
+        let input = Some(("reformo/tugboat".into(), token));
+        assert_eq!(
+            api.change(Action::Save, input).unwrap().status,
+            Status::Saved
+        );
+        assert_eq!(
+            api.change(Action::Read, None).unwrap().status,
+            Status::Saved
+        );
+        let saved = Registry::load(&proof.file)
+            .unwrap()
+            .project(&first.id)
+            .unwrap();
+        assert_eq!(saved.github_access.as_ref(), Some(&grant));
+        saved.github_api_access.unwrap()
+    });
     proof.boot(&first);
     let first_boot = proof.boot_id(&first);
     assert!(changes.change(Action::Read, None).unwrap().running);
+    if let Some(api_grant) = api_grant {
+        check_api_reads(&proof.brig, &first);
+        assert_eq!(
+            api.change(Action::Revoke, None).unwrap().status,
+            Status::None
+        );
+        assert!(!keychain.contains(&api_grant.name).unwrap());
+        assert!(proof.brig.policy(&api_grant.name).unwrap().is_none());
+        assert_eq!(
+            changes.change(Action::Read, None).unwrap().status,
+            Status::Saved
+        );
+        assert!(keychain.contains(&grant.name).unwrap());
+        assert_eq!(proof.brig.policy(&grant.name).unwrap(), Some(route_before));
+        println!("Revoked API access and verified the original fetch grant.");
+    }
     let result = changes.change(Action::Revoke, None).unwrap();
     assert_eq!(result.status, Status::None);
     assert!(result.running);
@@ -248,4 +303,45 @@ fn saves_and_revokes_a_synthetic_git_grant_through_the_native_service() {
         Status::None
     );
     println!("Saved, replaced, and revoked one synthetic Mac Keychain grant without restarting either guest during revocation.");
+}
+
+fn check_api_reads(brig: &Brig, project: &Project) {
+    // Only report the result type. Never log request headers, response bodies or session tokens.
+    let script = r#"import hashlib, os, subprocess, sys
+assert "TUGBOAT_GITHUB_TEST_TOKEN" not in os.environ
+assert os.environ.get("GH_HOST") == "github-api.brig.internal"
+assert os.environ.get("GH_ENTERPRISE_TOKEN")
+with open("./gh", "rb") as cli:
+    assert hashlib.file_digest(cli, "sha256").hexdigest() == "f5ea822b80129fd841cce54df49f699e3a019dade3d70b48255807ca33a6eefa"
+os.environ["GH_NO_UPDATE_NOTIFIER"] = "1"
+result = subprocess.run(["./gh", "api", sys.argv[1], "--jq", "type"], capture_output=True, timeout=18)
+if result.returncode:
+    import re
+    status = re.search(rb"HTTP (\d+)", result.stderr)
+    print(status[1].decode() if status else "CLI error")
+    sys.exit(1)
+assert result.stdout.strip() == b"array"
+print("array")
+"#;
+    for resource in ["issues", "pulls"] {
+        let args = [
+            "exec",
+            &project.reference(),
+            "--",
+            "python3",
+            "-I",
+            "-c",
+            script,
+            &format!("repos/reformo/tugboat/{resource}?per_page=1"),
+        ]
+        .map(str::to_owned);
+        let output = brig.run(&args, Some(&project.path)).unwrap();
+        let status = output.stdout.trim();
+        let code = status.parse::<u16>().ok();
+        assert!(
+            output.exit_code == Some(0) && status == "array",
+            "Guest gh api {resource} failed. HTTP status {code:?}"
+        );
+        println!("Verified guest gh api {resource} returned a list.");
+    }
 }

@@ -28,17 +28,34 @@ case "$2" in
                 address=${5%:*}
                 test "${address%:*}" = '127.0.0.1'
                 printf '%s %s %s\n' "$verb" "$ref" "$5" >> "$root/mutations"
-                printf '["%s"]' "$5" > "$root/$ref-plan-ports"
-                printf '[{"host":"%s","guest":%s,"protocol":"tcp","live":false}]' "$address" "$guest" > "$root/$ref-ports"
-                printf '%s' "$address" > "$root/$ref-address"
+                /usr/bin/python3 - "$root/$ref" "$address" "$guest" <<'PYTHON'
+import json, sys
+_, prefix, address, guest = sys.argv
+with open(prefix + '-ports') as source:
+    ports = json.load(source)
+ports.append(dict(host=address, guest=int(guest), protocol='tcp', live=False))
+with open(prefix + '-ports', 'w') as target:
+    json.dump(ports, target)
+with open(prefix + '-plan-ports', 'w') as target:
+    json.dump([p['host'] + ':' + str(p['guest']) for p in ports], target)
+PYTHON
                 test ! -f "$root/$ref-interrupt-publish"
                 ;;
             unpublish)
                 test "$#" = 5
-                test "$5" = "$(/bin/cat "$root/$ref-address")"
                 printf '%s %s %s\n' "$verb" "$ref" "$5" >> "$root/mutations"
-                printf '[]' > "$root/$ref-plan-ports"
-                printf '[]' > "$root/$ref-ports"
+                /usr/bin/python3 - "$root/$ref" "$5" <<'PYTHON'
+import json, sys
+_, prefix, address = sys.argv
+with open(prefix + '-ports') as source:
+    ports = json.load(source)
+assert sum(p['host'] == address for p in ports) == 1
+ports = [p for p in ports if p['host'] != address]
+with open(prefix + '-ports', 'w') as target:
+    json.dump(ports, target)
+with open(prefix + '-plan-ports', 'w') as target:
+    json.dump([p['host'] + ':' + str(p['guest']) for p in ports], target)
+PYTHON
                 test ! -f "$root/$ref-interrupt-unpublish"
                 ;;
             *) exit 9 ;;

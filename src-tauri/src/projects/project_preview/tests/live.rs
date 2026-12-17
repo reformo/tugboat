@@ -256,10 +256,14 @@ impl Drop for Server {
     }
 }
 
-struct Publication<'a>(&'a Proof, &'a Project);
+struct Publication<'a>(&'a Proof, &'a Project, Mapping);
 impl Drop for Publication<'_> {
     fn drop(&mut self) {
-        if self.0.dispatch(self.1, Action::Close, None).is_err() {
+        if self
+            .0
+            .dispatch(self.1, Action::Close, Some(self.2))
+            .is_err()
+        {
             eprintln!("Review the disposable preview before reusing this proof directory.");
         }
     }
@@ -271,7 +275,7 @@ pub(in crate::projects) fn register(registry: &mut Registry, root: &Path, label:
     registry.register(&path).unwrap()
 }
 
-fn read_response(mapping: Mapping) -> String {
+pub(super) fn read_response(mapping: Mapping) -> String {
     let timeout = Duration::from_secs(3);
     let mut stream = TcpStream::connect_timeout(&mapping.address().into(), timeout).unwrap();
     stream.set_read_timeout(Some(timeout)).unwrap();
@@ -300,10 +304,13 @@ pub(in crate::projects) fn image_update_witness(
     };
     let project = &checked.project;
     let view = proof.dispatch(project, action, Some(mapping))?;
-    if view.mapping != Some(mapping) || view.status != Status::WaitingForServer {
+    if view.previews.len() != 1
+        || view.previews[0].mapping != mapping
+        || view.previews[0].status != Status::WaitingForServer
+    {
         return Err(format!(
             "The approved preview is not waiting for its server ({:?}).",
-            view.status
+            view.previews[0].status
         ));
     }
     let _server = proof.server(project, mapping.guest_port);
@@ -312,8 +319,9 @@ pub(in crate::projects) fn image_update_witness(
         thread::sleep(Duration::from_millis(100));
     }
     let view = proof.dispatch(project, Action::Read, None)?;
-    if view.mapping != Some(mapping)
-        || view.status != Status::Ready
+    if view.previews.len() != 1
+        || view.previews[0].mapping != mapping
+        || view.previews[0].status != Status::Ready
         || read_response(mapping) != RECEIPT
     {
         return Err("The approved local preview did not serve the test response.".into());
@@ -321,7 +329,9 @@ pub(in crate::projects) fn image_update_witness(
     Registry::load(file)?
         .record(&project.id)?
         .preview
-        .clone()
+        .as_ref()
+        .and_then(|items| items.find(mapping.host_port))
+        .cloned()
         .ok_or_else(|| "The preview approval is missing.".into())
 }
 
@@ -332,11 +342,14 @@ fn publishes_and_closes_a_real_disposable_project_preview() {
         env::var_os("TUGBOAT_PREVIEW_PROOF_ROOT").expect("Set the private proof directory."),
     );
     let records = Fixture::new();
-    let proof = Proof::new(&root, records.file());
+    let mut proof = Proof::new(&root, records.file());
     let mut registry = Registry::default();
     let first = register(&mut registry, &root, "a");
     let sibling = register(&mut registry, &root, "b");
-    crate::environment::managed_profile::install(&root.join("profiles")).unwrap();
+    proof.brig = proof
+        .brig
+        .for_project(&first, &root.join("profiles"))
+        .unwrap();
     for project in [&first, &sibling] {
         println!(
             "Proof target {} uses {}.",
@@ -370,23 +383,32 @@ fn publishes_and_closes_a_real_disposable_project_preview() {
     }
     storage::write(&proof.file, &registry).unwrap();
     assert_eq!(
-        proof.dispatch(&first, Action::Read, None).unwrap().status,
-        Status::Closed
+        proof
+            .dispatch(&first, Action::Read, None)
+            .unwrap()
+            .previews
+            .len(),
+        0
     );
     assert_eq!(
-        proof.dispatch(&sibling, Action::Read, None).unwrap().status,
-        Status::Closed
+        proof
+            .dispatch(&sibling, Action::Read, None)
+            .unwrap()
+            .previews
+            .len(),
+        0
     );
     let before = proof.boot_id(&first);
     let sibling_before = proof.boot_id(&sibling);
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let mapping = mapping(listener.local_addr().unwrap().port());
     drop(listener);
-    let _publication = Publication(&proof, &first);
+    let publication = Publication(&proof, &first, mapping);
     assert_eq!(
         proof
             .dispatch(&first, Action::Publish, Some(mapping))
             .unwrap()
+            .previews[0]
             .status,
         Status::WaitingForServer
     );
@@ -396,10 +418,30 @@ fn publishes_and_closes_a_real_disposable_project_preview() {
         thread::sleep(Duration::from_millis(100));
     }
     assert_eq!(
-        proof.dispatch(&first, Action::Read, None).unwrap().status,
+        proof.dispatch(&first, Action::Read, None).unwrap().previews[0].status,
         Status::Ready
     );
     assert_eq!(read_response(mapping), RECEIPT);
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let second = Mapping {
+        host_port: listener.local_addr().unwrap().port(),
+        guest_port: 38124,
+    };
+    drop(listener);
+    let second_publication = Publication(&proof, &first, second);
+    let both = proof
+        .dispatch(&first, Action::Publish, Some(second))
+        .unwrap();
+    assert_eq!(both.previews.len(), 2);
+    assert!(proof
+        .dispatch(&sibling, Action::Publish, Some(second))
+        .is_err());
+    let _second_server = proof.server(&first, second.guest_port);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !runtime::server_responds(second) && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(100));
+    }
+    assert_eq!(read_response(second), RECEIPT);
     let [project, claude] = Registry::load(&proof.file)
         .unwrap()
         .agent_views(&first.id)
@@ -427,10 +469,18 @@ fn publishes_and_closes_a_real_disposable_project_preview() {
         )
         .unwrap();
     }
-    assert_eq!(
-        proof.dispatch(&first, Action::Close, None).unwrap().status,
-        Status::Closed
-    );
+    drop(publication);
+    let remaining = proof.dispatch(&first, Action::Read, None).unwrap();
+    assert_eq!(remaining.previews.len(), 1);
+    assert_eq!(remaining.previews[0].mapping, second);
+    assert_eq!(remaining.previews[0].status, Status::Ready);
+    assert_eq!(read_response(second), RECEIPT);
+    drop(second_publication);
+    assert!(proof
+        .dispatch(&first, Action::Read, None)
+        .unwrap()
+        .previews
+        .is_empty());
     assert!(
         TcpStream::connect_timeout(&mapping.address().into(), Duration::from_millis(600)).is_err()
     );
@@ -439,15 +489,25 @@ fn publishes_and_closes_a_real_disposable_project_preview() {
     assert_ne!(proof.boot_id(&first), before);
     assert_eq!(proof.boot_id(&sibling), sibling_before);
     assert_eq!(
-        proof.dispatch(&first, Action::Read, None).unwrap().status,
-        Status::Closed
+        proof
+            .dispatch(&first, Action::Read, None)
+            .unwrap()
+            .previews
+            .len(),
+        0
     );
     assert_eq!(
-        proof.dispatch(&sibling, Action::Read, None).unwrap().status,
-        Status::Closed
+        proof
+            .dispatch(&sibling, Action::Read, None)
+            .unwrap()
+            .previews
+            .len(),
+        0
     );
     assert!(
         TcpStream::connect_timeout(&mapping.address().into(), Duration::from_millis(600)).is_err()
     );
-    println!("Closed the approved port and checked both projects after restarting A.");
+    println!(
+        "Closed two approved ports independently and checked both projects after restarting A."
+    );
 }

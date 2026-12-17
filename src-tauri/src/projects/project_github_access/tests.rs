@@ -35,11 +35,18 @@ impl Drop for Fixture {
 
 #[test]
 fn the_saved_scope_belongs_to_one_project_and_denies_extra_paths() {
-    let grant = Grant::new(PROJECT, state::repository("demo/private").unwrap()).unwrap();
+    let grant = Grant::new(
+        PROJECT,
+        state::repository("demo/private").unwrap(),
+        Access::Fetch,
+    )
+    .unwrap();
     assert!(grant.validate(PROJECT).is_ok());
     assert!(grant.validate(SIBLING).is_err());
     assert_ne!(
-        Grant::new(PROJECT, "demo/private".into()).unwrap().name,
+        Grant::new(PROJECT, "demo/private".into(), Access::Fetch)
+            .unwrap()
+            .name,
         grant.name
     );
     for invalid in [
@@ -95,7 +102,7 @@ esac
     )
     .unwrap();
     fs::set_permissions(&executable, fs::Permissions::from_mode(0o700)).unwrap();
-    let grant = Grant::new(PROJECT, "demo/private".into()).unwrap();
+    let grant = Grant::new(PROJECT, "demo/private".into(), Access::Fetch).unwrap();
     let keychain = Keychain {
         executable,
         environment: Default::default(),
@@ -188,7 +195,7 @@ fn uses_mac_keychain_for_one_synthetic_grant_and_removes_it() {
         }
     }
     let keychain = Keychain::host().unwrap();
-    let grant = Grant::new(PROJECT, "demo/private".into()).unwrap();
+    let grant = Grant::new(PROJECT, "demo/private".into(), Access::Fetch).unwrap();
     assert!(!keychain.contains(&grant.name).unwrap());
     let _cleanup = Cleanup(&keychain, &grant.name);
     keychain
@@ -215,12 +222,26 @@ fn project_removal_retries_keychain_revocation_before_erasing_only_its_registrat
     let first = registry.register(&fixture.0.join("a")).unwrap();
     let sibling = registry.register(&fixture.0.join("b")).unwrap();
     let file = fixture.0.join("projects.json");
-    let mut first_grant = Grant::new(&first.id, "demo/first".into()).unwrap();
+    let mut first_grant = Grant::new(&first.id, "demo/first".into(), Access::Fetch).unwrap();
     first_grant.phase = Phase::Saved;
-    let mut sibling_grant = Grant::new(&sibling.id, "demo/sibling".into()).unwrap();
+    let mut sibling_grant = Grant::new(&sibling.id, "demo/sibling".into(), Access::Fetch).unwrap();
     sibling_grant.phase = Phase::Saved;
-    persist(&mut registry, &file, &first, Some(&first_grant)).unwrap();
-    persist(&mut registry, &file, &sibling, Some(&sibling_grant)).unwrap();
+    persist(
+        &mut registry,
+        &file,
+        &first,
+        Access::Fetch,
+        Some(&first_grant),
+    )
+    .unwrap();
+    persist(
+        &mut registry,
+        &file,
+        &sibling,
+        Access::Fetch,
+        Some(&sibling_grant),
+    )
+    .unwrap();
     let script = fixture.0.join("brig");
     let marker = fixture.0.join("pending-deletion");
     fs::write(&marker, "synthetic timeout").unwrap();
@@ -296,6 +317,7 @@ esac
         &settings,
         &brig,
         &keychain().unwrap(),
+        Access::Fetch,
         Action::Read,
         None,
     )
@@ -316,4 +338,53 @@ esac
         fs::read_to_string(fixture.0.join("removals")).unwrap(),
         format!("{0}\n{0}\n", first_grant.name)
     );
+}
+
+#[test]
+fn api_and_fetch_grants_have_independent_permissions_and_recover_separately() {
+    let fixture = Fixture::new();
+    let folder = fixture.0.join("project");
+    fs::create_dir(&folder).unwrap();
+    let mut registry = Registry::default();
+    let project = registry.register(&folder).unwrap();
+    let mut fetch = Grant::new(&project.id, "demo/private".into(), Access::Fetch).unwrap();
+    fetch.phase = Phase::Saved;
+    let mut api = Grant::new(&project.id, "demo/private".into(), Access::Api).unwrap();
+    let expected: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../tests/fixtures/brig/v0.7.5/github-api-policy.json"
+    ))
+    .unwrap();
+    assert_eq!(super::api::source("api-fixture", "demo/private"), expected);
+    assert!(validate_grants(&project.id, Some(&api), None).is_err());
+    let file = fixture.0.join("projects.json");
+    persist(&mut registry, &file, &project, Access::Fetch, Some(&fetch)).unwrap();
+    persist(&mut registry, &file, &project, Access::Api, Some(&api)).unwrap();
+    let pending = Registry::load(&file).unwrap().project(&project.id).unwrap();
+    assert_eq!(
+        approved_policies(&pending).collect::<Vec<_>>(),
+        vec![fetch.name.as_str()]
+    );
+    assert!(Access::Fetch.require_other_grant_ready(&pending).is_err());
+    Access::Api.require_other_grant_ready(&pending).unwrap();
+    api.phase = Phase::Saved;
+    persist(&mut registry, &file, &project, Access::Api, Some(&api)).unwrap();
+    let both = Registry::load(&file).unwrap().project(&project.id).unwrap();
+    assert_eq!(approved_policies(&both).count(), 2);
+    assert!(crate::platform::brig::checked_policy_bindings(
+        &json!({"data":{"policies":[fetch.name,api.name]}}),
+        &both
+    )
+    .is_ok());
+    assert!(
+        super::api::require_route(&json!({"posture":"isolated","egress":{"default":"deny"}}))
+            .is_err()
+    );
+    assert!(super::api::require_route(
+        &json!({"posture":"isolated","egress":expected["spec"]["egress"]})
+    )
+    .is_ok());
+    persist(&mut registry, &file, &both, Access::Api, None).unwrap();
+    let current = Registry::load(&file).unwrap().project(&project.id).unwrap();
+    assert_eq!(current.github_access, Some(fetch));
+    assert!(current.github_api_access.is_none());
 }

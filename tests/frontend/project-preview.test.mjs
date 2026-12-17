@@ -5,7 +5,7 @@ import { deferred, flush, interfaceHarness, project } from './frontend-harness.m
 const sibling = { ...project, id: 'preview-sibling', environmentId: 'b'.repeat(32), label: 'preview-sibling', path: '/fixture/sibling', name: 'Sibling project' };
 const firstPort = { hostPort: 49157, guestPort: 38123 };
 const siblingPort = { hostPort: 49158, guestPort: 38124 };
-const view = (identifier, status, mapping = null) => ({ projectId: identifier, status, mapping });
+const view = (identifier, status, mapping = null) => ({ projectId: identifier, previews: mapping ? [{ status, mapping }] : [] });
 const options = { cpus: 4, memoryMb: 4096, verification: 'require', network: 'isolated' };
 
 async function openSettings(harness, selected) {
@@ -46,7 +46,7 @@ test('validates the ports, displays server readiness, and recovers an interrupte
   const harness = await setup(t, ({ identifier, action }) => {
     assert.equal(identifier, project.id);
     if (action === 'publish') observation = view(identifier, 'waiting-for-server', firstPort);
-    if (action === 'close' && observation.status !== 'closing') {
+    if (action === 'close' && observation.previews[0]?.status !== 'closing') {
       observation = view(identifier, 'closing', firstPort);
       throw new Error('Brig could not confirm the preview change.');
     }
@@ -58,8 +58,9 @@ test('validates the ports, displays server readiness, and recovers an interrupte
   const host = harness.element('preview-host-port');
   const guest = harness.element('preview-guest-port');
   const status = harness.element('project-preview-status');
-  const open = harness.element('open-preview-browser');
-  const close = harness.element('close-preview-port');
+  const list = harness.element('preview-mappings');
+  const open = () => list.querySelector('[data-action="open"]');
+  const close = () => list.querySelector('[data-action="close"]');
   const publish = harness.element('publish-preview-port');
   assert.match(status.textContent, /No local preview/);
   host.value = '71344';
@@ -70,24 +71,24 @@ test('validates the ports, displays server readiness, and recovers an interrupte
   host.value = String(firstPort.hostPort);
   submit(harness);
   await flush();
-  assert.match(status.textContent, /127\.0\.0\.1:49157.*guest web server has not responded/);
-  assert.equal(publish.disabled, true);
-  assert.equal(host.readOnly, true);
-  open.click();
+  assert.match(list.textContent, /127\.0\.0\.1:49157.*guest web server has not responded/);
+  assert.equal(publish.disabled, false);
+  assert.equal(host.readOnly, false);
+  open().click();
   await flush();
   assert.deepEqual(browserCalls(harness), []);
   observation = view(project.id, 'ready', firstPort);
-  open.click();
+  open().click();
   await flush();
   assert.deepEqual(browserCalls(harness), [{ identifier: project.id, environmentId: project.environmentId, mapping: firstPort }]);
-  close.click();
+  close().click();
   await flush();
   assert.match(status.textContent, /could not confirm/);
   harness.element('check-preview-port').click();
   await flush();
-  assert.match(status.textContent, /Retry closing the preview/);
-  assert.equal(open.disabled, true);
-  close.click();
+  assert.match(list.textContent, /Retry closing the preview/);
+  assert.equal(open(), null);
+  close().click();
   await flush();
   assert.match(status.textContent, /No local preview/);
   assert.equal(publish.disabled, false);
@@ -108,23 +109,45 @@ test('does not open a stale project or a different approval from the one display
   });
   await harness.ready;
   await openSettings(harness, project);
-  const open = harness.element('open-preview-browser');
+  const list = harness.element('preview-mappings');
+  const open = () => list.querySelector('[data-action="open"]');
   const status = harness.element('project-preview-status');
-  open.click();
+  open().click();
   await flush();
   harness.element('close-project-settings').click();
   await openSettings(harness, sibling);
-  assert.match(status.textContent, /127\.0\.0\.1:49158/);
+  assert.match(list.textContent, /127\.0\.0\.1:49158/);
   late.resolve(view(project.id, 'ready', firstPort));
   await flush();
   assert.deepEqual(browserCalls(harness), []);
-  assert.match(status.textContent, /127\.0\.0\.1:49158/);
+  assert.match(list.textContent, /127\.0\.0\.1:49158/);
   activeSiblingPort = { hostPort: 49159, guestPort: 38125 };
-  open.click();
+  open().click();
   await flush();
   assert.match(status.textContent, /approved preview has changed/);
   assert.deepEqual(browserCalls(harness), []);
-  open.click();
+  open().click();
   await flush();
   assert.deepEqual(browserCalls(harness), [{ identifier: sibling.id, environmentId: sibling.environmentId, mapping: activeSiblingPort }]);
+});
+
+test('opens and closes the selected mapping while the other preview stays available', async t => {
+  let previews = [firstPort, siblingPort].map(mapping => ({ status: 'ready', mapping }));
+  const harness = await setup(t, ({ action, mapping }) => {
+    if (action === 'close') {
+      assert.deepEqual({ ...mapping }, siblingPort);
+      previews = previews.slice(0, 1);
+    }
+    return { projectId: project.id, previews };
+  });
+  await harness.ready;
+  await openSettings(harness, project);
+  const list = harness.element('preview-mappings');
+  list.querySelectorAll('[data-action="open"]')[1].click();
+  await flush();
+  assert.deepEqual(browserCalls(harness)[0].mapping, siblingPort);
+  list.querySelectorAll('[data-action="close"]')[1].click();
+  await flush();
+  assert.match(list.textContent, /49157/);
+  assert.doesNotMatch(list.textContent, /49158/);
 });

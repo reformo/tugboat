@@ -44,7 +44,7 @@ fn log_result(output: CommandOutput) -> GatewayLogs {
     }
 }
 
-fn read_registered(mut brig: Brig, project: &Project) -> GatewayLogs {
+pub(super) fn read_registered(mut brig: Brig, project: &Project) -> GatewayLogs {
     // Brig recovers the recorded posture when there is no override for the next boot.
     brig.environment.remove("BRIG_NETWORK");
     let Ok(info) = verify_registered_reference(&brig, project) else {

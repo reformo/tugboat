@@ -87,7 +87,7 @@ fn scope(file: &Path, checked: &CheckedProject, image: &str) -> Result<Scope, St
         || checked.project.image_ref != image
         || project.image_update.is_some()
         || project.policy_detached
-        || project.github_access.is_some()
+        || project.has_github_access()
         || project.reference() != checked.project.reference()
         || policy.fingerprint.as_deref() != Some(brig::fingerprint(&document)?.as_str())
     {

@@ -111,3 +111,73 @@ func TestTugboatProjectFetchGrant(t *testing.T) {
 		t.Fatal("audit entry exposed a credential")
 	}
 }
+
+func TestTugboatProjectAPIGrant(t *testing.T) {
+	data, err := os.ReadFile(os.Getenv("TUGBOAT_API_GRANT_FIXTURE"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	document, err := policy.Parse(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	routes, err := policy.Routes([]policy.Policy{document})
+	if err != nil || len(routes) != 1 {
+		t.Fatalf("invalid API policy: %v", err)
+	}
+	project := Sandbox{ID: "brig-a", Profile: "tugboat-project", Routes: []Route{{Policy: document.Metadata.Name, Route: routes[0]}}}
+	other := Sandbox{ID: "brig-b", Profile: "tugboat-project"}
+	creds := newFakeCreds()
+	credential := "synthetic-first"
+	creds.set("api-fixture", []byte(credential))
+	arrival := project.ID
+	var forwarded []string
+	handler, err := New(Config{
+		HostKey: testHostKey, Credentials: creds, Sandboxes: []Sandbox{project, other},
+		ArrivalCheck: func(string, string) (string, bool) { return arrival, true },
+		Transport: localUpstream(func(req *http.Request) (*http.Response, error) {
+			if req.URL.Host != "api.github.com" || req.Header.Get("Authorization") != "Bearer "+credential {
+				return nil, fmt.Errorf("wrong upstream or credential")
+			}
+			forwarded = append(forwarded, req.URL.Path)
+			return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("fixture")), Request: req}, nil
+		}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := handler.Mint(project.ID, "session", "github-api", DefaultTokenTTL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	send := func(method, path string, expected int) {
+		t.Helper()
+		req := httptest.NewRequest(method, "https://github-api.brig.internal"+path, nil)
+		req.Header.Set("Authorization", "token "+token)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, req)
+		if response.Code != expected {
+			t.Fatalf("%s %s: got %d, expected %d", method, path, response.Code, expected)
+		}
+	}
+	const base = "/api/v3/repos/demo/private/"
+	send("GET", base+"issues", 200)
+	send("GET", base+"pulls/123", 200)
+	send("GET", base+"issues/events", 403)
+	send("GET", base+"issues/123/comments", 403)
+	send("GET", "/api/v3/repos/demo/other/pulls", 403)
+	send("POST", base+"issues", 403)
+	send("PATCH", base+"pulls/123", 403)
+	send("POST", "/api/graphql", 403)
+	arrival = other.ID
+	send("GET", base+"issues", 404)
+	arrival = project.ID
+	credential = "synthetic-replacement"
+	creds.set("api-fixture", []byte(credential))
+	send("GET", base+"pulls", 200)
+	handler.RemoveSandbox(project.ID)
+	send("GET", base+"issues", 404)
+	if strings.Join(forwarded, ",") != "/repos/demo/private/issues,/repos/demo/private/pulls/123,/repos/demo/private/pulls" {
+		t.Fatalf("unexpected requests %v", forwarded)
+	}
+}

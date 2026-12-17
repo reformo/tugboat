@@ -12,6 +12,7 @@ use std::path::Path;
 use std::process::Command;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 
+pub(crate) mod diagnostics;
 pub(crate) mod gateway_logs;
 pub(super) mod inventory;
 mod removal_target;
@@ -395,8 +396,11 @@ pub(crate) fn preview(brig: &Brig, project: &Project) -> Result<RemovalPreview, 
     if project.github_access.is_some() {
         description.push_str("\nThis also revokes the project's GitHub fetch access.");
     }
+    if project.github_api_access.is_some() {
+        description.push_str("\nThis also revokes the project's GitHub API read access.");
+    }
     let fingerprint = brig::fingerprint(
-        &serde_json::json!({"reference":project.reference(),"workspace":workspace,"project":project.path,"dryRun":description,"policy":project.policy,"hasEnvironment":has_environment,"removal":project.removal,"githubAccess":project.github_access}),
+        &serde_json::json!({"githubApiAccess":project.github_api_access,"reference":project.reference(),"workspace":workspace,"project":project.path,"dryRun":description,"policy":project.policy,"hasEnvironment":has_environment,"removal":project.removal,"githubAccess":project.github_access}),
     )?;
     Ok(RemovalPreview {
         reference: project.reference(),

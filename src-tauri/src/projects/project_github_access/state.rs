@@ -13,19 +13,67 @@ pub(super) enum Phase {
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Grant {
+    #[serde(default, skip_serializing_if = "Access::is_fetch")]
+    pub(super) access: Access,
     pub(super) repository: String,
     pub(super) name: String,
     pub(super) phase: Phase,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Access {
+    #[default]
+    Fetch,
+    Api,
+}
+
+impl Access {
+    fn is_fetch(&self) -> bool {
+        *self == Self::Fetch
+    }
+
+    pub(super) fn grant(self, project: &crate::projects::Project) -> Option<&Grant> {
+        match self {
+            Self::Fetch => project.github_access.as_ref(),
+            Self::Api => project.github_api_access.as_ref(),
+        }
+    }
+
+    pub(super) fn require_other_grant_ready(
+        self,
+        project: &crate::projects::Project,
+    ) -> Result<(), String> {
+        let other = match self {
+            Self::Fetch => Self::Api,
+            Self::Api => Self::Fetch,
+        };
+        if other
+            .grant(project)
+            .is_some_and(|grant| grant.phase != Phase::Saved)
+        {
+            return Err("Finish saving or revoking the other GitHub permission first.".into());
+        }
+        Ok(())
+    }
+
+    pub(super) fn route(self) -> &'static str {
+        match self {
+            Self::Fetch => "github",
+            Self::Api => "github-api",
+        }
+    }
+}
+
 impl Grant {
-    pub(super) fn new(project: &str, repository: String) -> Result<Self, String> {
+    pub(super) fn new(project: &str, repository: String, access: Access) -> Result<Self, String> {
         let mut random = [0; 10];
         std::fs::File::open("/dev/urandom")
             .and_then(|mut source| source.read_exact(&mut random))
             .map_err(|_| "Could not create a private GitHub grant identity.")?;
-        let name = format!("{}{}", prefix(project), crate::hash::hex(random));
+        let name = format!("{}{}", prefix(project, access), crate::hash::hex(random));
         let grant = Self {
+            access,
             repository,
             name,
             phase: Phase::Saving,
@@ -35,7 +83,7 @@ impl Grant {
     }
 
     pub(crate) fn validate(&self, project: &str) -> Result<(), String> {
-        let suffix = self.name.strip_prefix(&prefix(project));
+        let suffix = self.name.strip_prefix(&prefix(project, self.access));
         if !suffix.is_some_and(|suffix| {
             suffix.len() == 20
                 && suffix
@@ -50,6 +98,9 @@ impl Grant {
     }
 
     pub(super) fn source(&self) -> Value {
+        if self.access == Access::Api {
+            return super::api::source(&self.name, &self.repository);
+        }
         json!({"apiVersion": "brig.sh/v1alpha1", "kind": "Policy", "metadata": {"name": self.name}, "spec": {
             "egress": {"default": "deny"}, "routes": [{
                 "name": "github", "preset": "github-token", "credential": {"secretRef": {"name": self.name}},
@@ -63,6 +114,9 @@ impl Grant {
     }
 
     pub(super) fn matches_policy(&self, document: &Value) -> bool {
+        if self.access == Access::Api {
+            return super::api::matches(self.source(), document);
+        }
         let mut expected = self.source();
         let fields = expected["spec"]["routes"][0]
             .as_object_mut()
@@ -78,9 +132,13 @@ impl Grant {
     }
 }
 
-fn prefix(project: &str) -> String {
+fn prefix(project: &str, access: Access) -> String {
     let build = if cfg!(dev) { "dev" } else { "app" };
-    format!("tgb-gh-{build}-{project}-")
+    let namespace = match access {
+        Access::Fetch => "gh",
+        Access::Api => "ga",
+    };
+    format!("tgb-{namespace}-{build}-{project}-")
 }
 
 pub(super) fn repository(value: &str) -> Result<String, String> {

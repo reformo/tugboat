@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="only light">
+  <meta name="description" content="Track the five phases of Brig Community integration in Tugboat.">
+  <title>Brig Community integration plan · Tugboat</title>
+  <link rel="stylesheet" href="handbook.css">
+  <style>
+    .overview { background: var(--wash); border: 1px solid var(--edge); border-radius: .55rem; padding: clamp(1rem, 3vw, 1.7rem); margin-top: 2rem; }
+    .overview h2 { font-size: 1.4rem; }
+    .overview-header { display: flex; align-items: baseline; flex-wrap: wrap; gap: .2rem 1.2rem; justify-content: space-between; }
+    .overview-header > * { margin: 0; }
+    #progress-summary { color: var(--ink); font-size: .94rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+    .overview progress { width: 100%; height: .65rem; border: 0; border-radius: 1rem; overflow: hidden; background: #dce8f0; accent-color: var(--accent); display: block; margin: .95rem 0 1.2rem; }
+    .overview progress::-webkit-progress-bar { background: #dce8f0; }
+    .overview progress::-webkit-progress-value { background: var(--accent); }
+    .overview progress::-moz-progress-bar { background: var(--accent); }
+    .phase-list { max-width: none; margin-block: 0; }
+    .phase-list li { margin: 0; padding: .54rem 0 .54rem .35rem; border-top: 1px solid var(--edge); }
+    .phase-row { display: flex; align-items: baseline; justify-content: space-between; gap: .2rem 1rem; flex-wrap: wrap; }
+    .phase-row a { font-weight: 650; }
+    .status { display: inline-block; padding: .08rem .52rem; border-radius: .3rem; background: #e5edf4; color: #2e4c62; font-size: .83rem; font-weight: 650; white-space: nowrap; }
+    .status[data-state="active"] { background: #d5eafa; color: #064b76; }
+    .status[data-state="blocked"] { background: #fceacf; color: #663b0b; }
+    .status[data-state="complete"] { background: #dbeee2; color: #1c5738; }
+    .phase-location, .tracker-note { color: var(--muted); font-size: .9rem; }
+    .phase-location { margin: 0 0 1rem; }
+    .phase .source { margin: -.6rem 0 1rem; }
+    .checklist { min-inline-size: 0; margin: 1.25rem 0 1rem; padding: .65rem 1rem .9rem; border: 1px solid var(--edge); border-radius: .45rem; background: #f7fafc; }
+    .checklist legend { padding-inline: .4rem; color: var(--ink); font-weight: 680; }
+    .checklist ul { list-style: none; padding: 0; margin: 0 0 .65rem; max-width: none; }
+    .checklist li { margin: 0; padding: 0; }
+    .checklist label:has(input) { display: flex; gap: .65rem; align-items: baseline; cursor: pointer; padding-block: .27rem; }
+    .checklist input { flex: none; width: 1rem; height: 1rem; margin: 0; accent-color: var(--accent); transform: translateY(.13rem); }
+    .checklist textarea { display: block; width: 100%; margin-top: .25rem; padding: .5rem .65rem; min-height: 4rem; resize: vertical; font: inherit; color: var(--text); border: 1px solid #8eaabd; border-radius: .3rem; background: var(--paper); }
+    .checklist .evidence-label { display: block; margin-top: .5rem; font-weight: 650; }
+    .prompt-tools { display: flex; align-items: baseline; flex-wrap: wrap; gap: .35rem .75rem; }
+    .prompt-tools button { font: inherit; font-weight: 650; color: #fff; background: var(--accent); border: 0; border-radius: .3rem; cursor: pointer; padding: .4rem .8rem; }
+    .prompt-tools button:hover { background: #00436f; }
+    #agent-prompt pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+    .prompt-tools [role="status"] { font-size: .89rem; color: var(--muted); }
+    @media print {
+      .prompt-tools { display: none; }
+      .checklist { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to plan</a>
+  <header class="masthead">
+    <nav class="global-nav" aria-label="Handbook">
+      <a class="brand" href="index.html">Tugboat handbook</a>
+      <a href="agent-guide.html">Agent guide</a>
+      <a href="#progress">Progress</a>
+      <a href="#agent-prompt">Agent prompt</a>
+    </nav>
+  </header>
+  <main id="main" tabindex="-1">
+    <h1>Brig Community integration plan</h1>
+    <p class="lead">Five phases for Tugboat 0.7.2 with Brig Community 0.7.5 and Hull 0.3.3. Both agents keep the same project guest. Phase 5 is on hold.</p>
+    <p class="source"><a href="#verification">Test results</a> · <a href="../config/brig-runtime.json">Runtime pins</a> · <a href="agent-guide.html">Tugboat agent guide</a></p>
+    <section id="progress" class="overview" aria-labelledby="progress-title">
+      <div class="overview-header">
+        <h2 id="progress-title">Implementation progress</h2>
+        <p id="progress-summary" role="status">12 of 12 checks verified · 4 of 4 active phases complete · 1 on hold</p>
+      </div>
+      <progress id="progress-meter" max="12" value="12" aria-label="Verified checks for active phases"></progress>
+      <ol class="phase-list">
+        <li><div class="phase-row"><a href="#diagnostics">Last boot and support report</a><span class="status" id="diagnostics-status" data-state="complete">Complete</span></div></li>
+        <li><div class="phase-row"><a href="#preview-ports">Multiple local web preview ports</a><span class="status" id="preview-ports-status" data-state="complete">Complete</span></div></li>
+        <li><div class="phase-row"><a href="#brigfile-review">Read-only Brigfile review</a><span class="status" id="brigfile-review-status" data-state="complete">Complete</span></div></li>
+        <li><div class="phase-row"><a href="#github-api">Scoped GitHub API reads</a><span class="status" id="github-api-status" data-state="complete">Complete</span></div></li>
+        <li><div class="phase-row"><a href="#managed-mcp">Managed MCP feasibility and pilot</a><span class="status" id="managed-mcp-status" data-state="on-hold">On hold</span></div></li>
+      </ol>
+      <p class="tracker-note"><strong>17 December 2026.</strong> The totals cover Phases 1–4. Phase 5 retains its feasibility results. The <a href="adr.html#adr-037">shared guest decision</a> keeps the connector pilot on hold.</p>
+      <p class="tracker-note" id="storage-note">This browser saves your checks and notes. The agent records shared progress in this HTML file. Shared updates take precedence for the affected phase.</p>
+      <noscript><p class="tracker-note">Enable JavaScript to update progress and save your checks in this browser.</p></noscript>
+    </section>
+
+    <section class="phase" id="diagnostics" aria-labelledby="diagnostics-title">
+      <h2 id="diagnostics-title">1. Last boot and support report</h2>
+      <p class="phase-location">Project settings → Environment → Operations</p>
+      <p><strong>Save a reviewed report for the selected project.</strong></p>
+      <p><strong>Last boot.</strong> Read the selected row from <code>brig --json ls</code> through the existing Brig adapter. Match the registered project, environment, Brig reference, and sandbox before returning data to the interface. Show the boot time, image digest, verification result, boot asset digest, and policy names and digests when Brig provides them. Keep the recorded boot and the current plan separately labeled. Show when Brig has no boot record.</p>
+      <p class="source"><a href="https://www.brig.sh/docs/cli/#brig-ls">Brig inventory</a> · <a href="../src-tauri/src/projects/operations/mod.rs">Operations owner</a></p>
+      <p><strong>Support report.</strong> Add a preview and save action in Operations. Check the exact <code>brig report</code> output before choosing which sections to use. Brig's own report can include the runtime-wide inventory and free-form logs. Export only selected-project facts and reviewed host diagnostics. Omit sections that Tugboat cannot reliably scope or redact. Reuse the project gateway log summary where it supplies the required evidence. Use a private temporary file if the Brig command needs one. Save the reviewed content locally after the user selects a destination.</p>
+      <p class="source"><a href="https://www.brig.sh/docs/cli/#brig-report">Brig report</a> · <a href="../src-tauri/src/platform/brig/mod.rs">Brig adapter</a> · <a href="../src-tauri/src/projects/operations/gateway_logs/summary.rs">Gateway log summary</a></p>
+      <p class="source"><a href="../src-tauri/src/projects/operations/diagnostics/tests.rs">Support export tests</a> · <a href="../src-tauri/src/projects/operations/gateway_logs/tests/live.rs">Gateway isolation test</a></p>
+      <p><strong>Verify.</strong> Use fixtures for a running guest, a stopped guest, a missing boot record, and a malformed result. Vary the current policy after recording the boot. Include a sibling project and synthetic credentials in the report input. Confirm that the exported file and errors omit both. Check cancellation, timeouts, partial diagnostics, and a project switch while a report is preparing.</p>
+      <fieldset class="checklist">
+        <legend>Acceptance checks</legend>
+        <ul>
+          <li><label><input type="checkbox" name="diagnostics-1" class="check" autocomplete="off" checked> Match the boot record to the registered guest and show the recorded settings.</label></li>
+          <li><label><input type="checkbox" name="diagnostics-2" class="check" autocomplete="off" checked> Preview and save the report with scoped, redacted diagnostics.</label></li>
+          <li><label><input type="checkbox" name="diagnostics-3" class="check" autocomplete="off" checked> Verify missing records, failures, cancellation, and sibling project isolation.</label></li>
+        </ul>
+        <label><input type="checkbox" class="blocked" autocomplete="off"> Phase blocked</label>
+        <label class="evidence-label" for="diagnostics-evidence">Evidence or blocker</label>
+        <textarea id="diagnostics-evidence" rows="10" maxlength="2400">17 Dec 2026 · Passed. The native macOS dialog suggested tugboat-support.txt. Cancel kept the preview available. The next export saved exactly the 159 preview bytes with owner-only access (0600). The new project showed the missing boot record message.
+
+With two running signed guests, exports_the_registered_guest_boot_without_the_sibling passed. The report contained the selected guest’s image verification, boot assets and policy digest. It excluded the sibling.
+
+The live gateway check passed for both projects. Each Codex and Claude Code view showed its own port and excluded the other project’s port. All four views passed.
+
+Rust diagnostics passed 1/1. Node project-diagnostics and gateway-logs passed 3/3. The fixtures covered stopped guests, malformed input, policy changes, timeouts, redaction and late results.</textarea>
+      </fieldset>
+    </section>
+
+    <section class="phase" id="preview-ports" aria-labelledby="preview-ports-title">
+      <h2 id="preview-ports-title">2. Multiple local web preview ports</h2>
+      <p class="phase-location">Project settings → Connections → Web preview</p>
+      <p><strong>Open two local services and close either port independently.</strong></p>
+      <p>Extend the existing preview so each project can approve multiple TCP mappings on <code>127.0.0.1</code>. Keep the current browser action and HTTP check for each row. Read an existing single-port record as a one-item list. Use the existing preview adapter and registry lock. Track each mapping's approval, observed state, and pending operation. Validate the full set of planned and observed ports against that project's approvals. Unpublish a selected mapping by its exact address and port.</p>
+      <p class="source"><a href="https://www.brig.sh/docs/cli/#brig-network">Brig port commands</a> · <a href="../src-tauri/src/projects/project_preview/state.rs">Preview state</a> · <a href="../src-tauri/src/projects/project_preview/runtime.rs">Preview runtime</a></p>
+      <p><strong>Verify.</strong> Publish two local HTTP fixtures to different Mac ports. Confirm that each URL reaches its own service. Close one mapping and confirm the other still works. Reopen an existing single-port record and verify it across an app and guest restart. Exercise a port collision with another project, an unexpected mapping in the Brig plan, a failed publish or unpublish, and reconciliation after interruption. Confirm that a stale result cannot update a different project.</p>
+      <p class="source"><a href="../tests/frontend/project-preview.test.mjs">Current preview tests</a> · <a href="../src-tauri/src/projects/project_preview/tests/live.rs">Native preview checks</a></p>
+      <p>The first version covers local TCP. UDP, local-network binding, and HTTPS health checks are separate product decisions.</p>
+      <fieldset class="checklist">
+        <legend>Acceptance checks</legend>
+        <ul>
+          <li><label><input type="checkbox" name="preview-ports-1" class="check" autocomplete="off" checked> Read an existing preview and approve multiple loopback TCP ports.</label></li>
+          <li><label><input type="checkbox" name="preview-ports-2" class="check" autocomplete="off" checked> Verify that two services work and keep their mappings across restarts.</label></li>
+          <li><label><input type="checkbox" name="preview-ports-3" class="check" autocomplete="off" checked> Verify conflicts, exact removal, and recovery after an interrupted change.</label></li>
+        </ul>
+        <label><input type="checkbox" class="blocked" autocomplete="off"> Phase blocked</label>
+        <label class="evidence-label" for="preview-ports-evidence">Evidence or blocker</label>
+        <textarea id="preview-ports-evidence" rows="10" maxlength="2400">17 Dec 2026 · Passed. The native two-guest test published two independent services. A sibling could not claim the first project’s port. Closing one preview kept the other reachable. Restarting the selected guest preserved the sibling’s boot ID.
+
+A separate signed guest served distinct responses from ports 41001 and 41002. Both mappings survived a restart. The first native launch exceeded the 103-byte macOS socket limit. A shorter private directory resolved it.
+
+Rust project_preview passed 5/5. Node project-preview passed 3/3. The fixtures covered older records, collisions and retries after interrupted changes.
+
+Before the push, the interrupted publication check failed once. It passed five consecutive isolated runs and the full Rust rerun. The cause remains unconfirmed.</textarea>
+      </fieldset>
+    </section>
+
+    <section class="phase" id="brigfile-review" aria-labelledby="brigfile-review-title">
+      <h2 id="brigfile-review-title">3. Read-only Brigfile review</h2>
+      <p class="phase-location">Project settings → Overview</p>
+      <p><strong>Inspect a repository target and its effective plan.</strong></p>
+      <p>Add <strong>Review Brigfile</strong> to the selected project's Overview. Resolve the file inside the verified project folder. Pass the verified file explicitly to the pinned Brig executable. Use <code>brig target ls</code>, <code>brig config</code>, and <code>brig plan --target</code> with machine-readable output where Brig supports it. Show the target, effective profile, image, resources, mounts, network, policies, and declared routes. Show their sources when Brig reports them. Display a refused plan and its reason as a review result. Treat file contents and command output as untrusted data.</p>
+      <p class="source"><a href="https://www.brig.sh/docs/brigfile/">Brigfile reference</a> · <a href="../src-tauri/src/environment/mod.rs">Tugboat plan entry point</a></p>
+      <p><strong>Verify.</strong> Use a disposable repository with two targets and a nested policy file. Check an absent file, invalid input, and a reference outside the project. Change the file during review and reject the stale result. Check that repository text appears as text in the interface. Verify a command trace that contains only read operations and confirm that review creates no guest, approval, or policy binding.</p>
+      <p class="source"><a href="../src-tauri/src/projects/brigfile/tests.rs">Brigfile target fixture</a> · <a href="../tests/frontend/brigfile-review.test.mjs">Review interface tests</a></p>
+      <p>Target launch needs a separate design for Brig's target sessions, user approval, Tugboat's environment identity, and saved chat ownership.</p>
+      <fieldset class="checklist">
+        <legend>Acceptance checks</legend>
+        <ul>
+          <li><label><input type="checkbox" name="brigfile-review-1" class="check" autocomplete="off" checked> Find the Brigfile within the verified project folder.</label></li>
+          <li><label><input type="checkbox" name="brigfile-review-2" class="check" autocomplete="off" checked> Show target settings, their sources, and any refusal.</label></li>
+          <li><label><input type="checkbox" name="brigfile-review-3" class="check" autocomplete="off" checked> Verify invalid files, stale results, and the read-only command trace.</label></li>
+        </ul>
+        <label><input type="checkbox" class="blocked" autocomplete="off"> Phase blocked</label>
+        <label class="evidence-label" for="brigfile-review-evidence">Evidence or blocker</label>
+        <textarea id="brigfile-review-evidence" rows="7" maxlength="2400">17 Dec 2026 · Passed in the desktop app with bundled Brig 0.7.5 and Hull 0.3.3. Overview showed dev with 3 CPUs and a nested policy. Selecting test showed 4 CPUs and no policy. Neither review created a guest or session.
+
+Rust projects::brigfile passed 1/1 with a simulated Hull backend. The fixture checked missing and invalid files, external links, changes during review and the read-only command trace. Node brigfile-review and brig-contract passed 11/11, including refusals, literal text and late replies.</textarea>
+      </fieldset>
+    </section>
+
+    <section class="phase" id="github-api" aria-labelledby="github-api-title">
+      <h2 id="github-api-title">4. Scoped GitHub API reads</h2>
+      <p class="phase-location">Project settings → Connections → GitHub</p>
+      <p><strong>Read issues and pull requests for one approved repository.</strong></p>
+      <p>Add a separate <strong>GitHub API read access</strong> grant beside the existing fetch grant. Start with a single <code>owner/repository</code> and read-only REST requests for issues and pull requests. Use an explicit method and endpoint allowlist. Verify how the <code>github-api</code> preset maps guest paths before defining those rules. Support <code>gh api</code> calls for the allowed endpoints. Verify the exact Brig contract before claiming support for higher-level <code>gh</code> commands that may use GraphQL.</p>
+      <p class="source"><a href="https://www.brig.sh/docs/broker/#the-github-api-preset">GitHub API broker</a> · <a href="../src-tauri/src/projects/project_github_access/mod.rs">Existing grant entry point</a></p>
+      <p>Reuse the existing grant lifecycle, Keychain scope, and broker session tokens where they fit. Show the repository and allowed operations before saving. Keep the provider credential on the Mac. Verify both the saved binding and the effective plan. Check how the API route combines with the fetch grant and network policy. Reject a combination that permits a direct path around the approved route or broadens the grant.</p>
+      <p class="source"><a href="../src-tauri/src/projects/project_github_access/policy.rs">GitHub policy owner</a> · <a href="../src-tauri/src/projects/project_github_access/broker.rs">Broker adapter</a></p>
+      <p><strong>Verify.</strong> Use a synthetic token and a local upstream fixture. Prove that allowed requests reach only the intended repository. Check that writes, GraphQL, other repositories, and unexpected paths are denied. Check token replacement, cancellation, an interrupted save, and revocation of a live broker session. Verify that the fetch grant still works and that the sibling project cannot use the API grant.</p>
+      <p class="source"><a href="../src-tauri/src/projects/project_github_access/tests/live.rs">Native GitHub tests</a> · <a href="../tests/frontend/project-github-access.test.mjs">GitHub interface tests</a> · <a href="../scripts/acceptance/check-brig-fetch-grant.mjs">GitHub runtime proof</a></p>
+      <fieldset class="checklist">
+        <legend>Acceptance checks</legend>
+        <ul>
+          <li><label><input type="checkbox" name="github-api-1" class="check" autocomplete="off" checked> Define the allowed GitHub API reads and show the grant scope.</label></li>
+          <li><label><input type="checkbox" name="github-api-2" class="check" autocomplete="off" checked> Verify that the broker denies writes, GraphQL, and other repositories.</label></li>
+          <li><label><input type="checkbox" name="github-api-3" class="check" autocomplete="off" checked> Verify replacement, revocation, and continued fetch access.</label></li>
+        </ul>
+        <label><input type="checkbox" class="blocked" autocomplete="off"> Phase blocked</label>
+        <label class="evidence-label" for="github-api-evidence">Evidence or blocker</label>
+        <textarea id="github-api-evidence" rows="11" maxlength="2400">17 Dec 2026 · Passed. All three optional GitHub tests passed. The Mac Keychain test created, replaced and removed a synthetic item. The native service saved, replaced and revoked a fetch grant without restarting either guest.
+
+A temporary Linux ARM64 gh 2.104.0 client ran inside a signed guest. The broker logged GET 200 for issues and GET 200 for pull requests on the public reformo/tugboat repository. Both returned lists. The provider credential stayed on the Mac. Revoking API access preserved the original fetch grant and policy. Both test items were removed. No GitHub write was sent.
+
+The default guest has no gh. The Python 3 example passed against a local TLS server. Both Go broker tests passed with synthetic credentials, including denied writes, GraphQL, unexpected paths and other projects. Rust project_github_access passed 5/5. Node grant and network tests passed 16/16.</textarea>
+      </fieldset>
+    </section>
+
+    <section class="phase" data-state="on-hold" id="managed-mcp" aria-labelledby="managed-mcp-title">
+      <h2 id="managed-mcp-title">5. Managed MCP feasibility and pilot</h2>
+      <p class="phase-location">On hold · 17 December 2026</p>
+      <p><strong>Keep the shared project guest.</strong> Codex and Claude Code continue to use <code>tugboat-project</code>. The environment identity, files, provider accounts and chat history stay unchanged.</p>
+      <p>Brig Community 0.7.5 requires its Claude Code profile for managed Model Context Protocol (MCP) servers. The feasibility test confirmed that Brig refuses the shared profile. No pilot is active.</p>
+      <p class="source"><a href="adr.html#adr-037">ADR-037 · Shared guest decision</a> · <a href="https://www.brig.sh/docs/policies/#mcp-servers">Brig MCP policy</a> · <a href="../src-tauri/src/environment/managed_profile.rs">Profile validation</a></p>
+      <details>
+        <summary>Conditions for a future pilot</summary>
+        <p>Wait for explicit approval to resume. First verify that Brig supports the existing shared profile. Preserve project ownership, home, accounts, selected policy and chat resume for both agents.</p>
+        <p>Use a disposable guest and a mock server. Check the secret reference and permitted tools. Test tool denial, revocation and isolation from the second project before adding a connector.</p>
+      </details>
+      <fieldset class="checklist" disabled>
+        <legend>Recorded feasibility checks · Excluded from active totals</legend>
+        <ul>
+          <li><label><input type="checkbox" name="managed-mcp-1" class="check" autocomplete="off" checked> Run the connector proof with a disposable guest and synthetic credentials.</label></li>
+          <li><label><input type="checkbox" name="managed-mcp-2" class="check" autocomplete="off" checked> Record the supported launch path and its effect on project ownership.</label></li>
+          <li><label><input type="checkbox" name="managed-mcp-3" class="check" autocomplete="off" checked> Record the feasibility result and the decision to keep the shared guest.</label></li>
+        </ul>
+        <label class="evidence-label" for="managed-mcp-evidence">Feasibility evidence</label>
+        <textarea id="managed-mcp-evidence" rows="5" maxlength="2400">17 Dec 2026 · Pilot on hold by product decision. A disposable signed Hull guest started with the shared profile. After attaching a local test connector with a synthetic secret reference, Brig 0.7.5 refused the plan and rejected launch (exit 1). Brig serves managed MCP only to claude-code. The fixture was removed. Eight pinned Go tests passed after using a canonical temporary path and allowing local sockets. Four covered profile and token handling. Four used a local proxy to check tool filtering, denial, injection and redaction. No connector ran through Tugboat. See ADR-037. Keep the shared guest. Resume only on explicit instruction.</textarea>
+      </fieldset>
+    </section>
+
+    <section id="verification" aria-labelledby="verification-title">
+      <h2 id="verification-title">Verification and handoff</h2>
+      <h3>Test results · 17 December 2026</h3>
+      <p>The native app saved the reviewed text and displayed both repository targets. Two signed guests verified preview isolation. GitHub returned two successful read responses through Brig.</p>
+      <ul>
+        <li><strong>Native tests.</strong> The locked Rust suite passed 540 tests with 0 failures. The default run skipped 22 optional tests. Seven of those tests passed separately. They covered the desktop fixture, support export, gateway logs, previews and three GitHub checks. The other 15 optional tests were outside the active plan.</li>
+        <li><strong>Interface and acceptance.</strong> All 421 Node tests passed on the staged files, including 346 frontend tests and 30 acceptance tests. The TypeScript check and Vite production build passed. Vite warned that one bundle exceeded 500 kB.</li>
+        <li><strong>App icon.</strong> Xcode compiled the staged Icon Composer document. The PNG and ICNS files matched the bundled files byte for byte. All 33 catalog entries matched in type, dimensions and size. The build timestamp and generated image identifiers differed.</li>
+        <li><strong>Runtime.</strong> Both pinned Brig broker tests passed. Run <code>node scripts/acceptance/check-brig-fetch-grant.mjs</code> to repeat them. The earlier Phase 5 proof ran eight checks in the pinned Brig source under <code>internal/wrap</code> and <code>internal/mcpproxy</code>.</li>
+        <li><strong>Cleanup.</strong> The tests removed their temporary Keychain items and policies. We stopped the test guests, detached their disks and removed the private test folders. No shared project records changed.</li>
+        <li><strong>Handbook.</strong> Chrome verified the progress counts, keyboard controls, saved changes, shared updates, copy fallback, decision link and layout at 360 and 1280 pixels. The handbook kept its light palette with the dark system setting.</li>
+        <li><strong>Formatting.</strong> The changed Rust lines passed the repository formatting rules. The full <code>cargo fmt</code> check found existing differences outside these changes.</li>
+      </ul>
+      <h3>Repeat the checks</h3>
+      <ul>
+        <li>For each active phase, find the current entry point and its tests. Exercise the result through the normal interface and native command path. Check a sibling project when the action uses a project identity.</li>
+        <li>Run the relevant frontend fixture tests with <code>node --experimental-vm-modules --test tests/frontend/&lt;test-file&gt;</code> and run <code>npm run build</code> for interface changes. Use <code>cargo test --manifest-path src-tauri/Cargo.toml --locked &lt;test-filter&gt;</code> for native changes. Run <code>node --test tests/acceptance/brig-contract.test.mjs</code> when the Brig response contract changes.</li>
+        <li>Verify runtime behavior with disposable project folders, records, guest homes, and Hull storage. Record fixture results and live guest results separately. Inspect prerequisites before running an acceptance script.</li>
+        <li>Update <a href="user-guide.html">the user guide</a> in the same change when controls or effects change. Update <a href="developer-guide.html">the developer guide</a> for ownership changes. Record durable architecture decisions in <a href="adr.html">the existing decision log</a>.</li>
+        <li>Report each phase's result, checks, and remaining limits. Include any decision that changes scope or compatibility. Local implementation uses disposable test targets. External calls against live accounts, deployments, and remote synchronization require authority for those effects.</li>
+      </ul>
+    </section>
+
+    <section id="agent-prompt" aria-labelledby="agent-prompt-title">
+      <h2 id="agent-prompt-title">Prompt for the implementation agent</h2>
+      <div class="prompt-tools">
+        <button id="copy-prompt" type="button" hidden>Copy prompt</button>
+        <span id="copy-status" role="status"></span>
+      </div>
+      <pre><code id="prompt-text">Implement docs/brig-community-integration-plan.html in the Tugboat repository.
+Read AGENTS.md and docs/agent-guide.html in full before you plan, edit,
+or run project commands. Check the current branch, worktree, runtime pin,
+and owning modules. Preserve existing user changes.
+
+Work only on Phases 1–4. Read their shared evidence in order.
+Preserve verified work. If all active checks pass, report that result.
+Keep Phase 5 on hold until the user explicitly resumes it.
+Follow ADR-037. Keep one shared project guest for Codex and Claude Code.
+Do not start the MCP pilot or create a separate Claude Code guest.
+
+For each active phase, trace the control to the native command and the existing tests.
+Reuse the current Brig adapter, project registry, checked environment, and
+request-state logic. Keep earlier project records readable. Show pending,
+failed, partial, and cancelled results where they affect the workflow.
+Check that a changed target, stale result, or sibling project cannot receive
+another project&#x27;s data or permissions.
+
+Use disposable records and guests. Use synthetic credentials by default.
+Run live GitHub tests only with an authorized test token and verified repository.
+Verify any live target and its authorized effects before use. Keep work local
+unless the user separately authorizes remote changes or a deployment.
+Update the relevant Tugboat guides as you complete each phase.
+
+After each active phase, update its checklist in this HTML source. Add the checked
+attribute only when an acceptance check has evidence. Record the exact
+check results in the phase&#x27;s Evidence or blocker field. Set Phase blocked
+when a blocker prevents progress and clear it when the blocker is resolved.
+
+Work through recoverable failures. If a product decision blocks one phase,
+record the evidence and continue independent work. Finish by reporting each
+phase&#x27;s status, exact checks and results, live behavior still unverified,
+and the specific decision needed for any remaining work.</code></pre>
+    </section>
+  </main>
+  <footer><a href="index.html">Tugboat handbook</a> · <a href="#main">Back to top</a></footer>
+  <script>
+    const summary = document.getElementById('progress-summary');
+    const meter = document.getElementById('progress-meter');
+    const storageNote = document.getElementById('storage-note');
+    const heldCount = document.querySelectorAll('.phase[data-state="on-hold"]').length;
+    const phases = [...document.querySelectorAll('.phase:not([data-state="on-hold"])')].map(section => {
+      const checks = [...section.querySelectorAll('.check')];
+      const blocker = section.querySelector('.blocked');
+      const evidence = section.querySelector('textarea');
+      const baseline = JSON.stringify({
+        checks: checks.map(check => [check.name, check.defaultChecked]),
+        blocked: blocker.defaultChecked,
+        evidence: evidence.defaultValue,
+      });
+      return {
+        section, checks, blocker, evidence, baseline,
+        key: `tugboat-brig-community-progress:${section.id}`,
+        status: document.getElementById(`${section.id}-status`),
+      };
+    });
+
+    function storageUnavailable() {
+      storageNote.textContent = 'Browser storage is unavailable. Changes apply while this page is open.';
+    }
+
+    function restore(phase) {
+      let entry;
+      try {
+        entry = localStorage.getItem(phase.key);
+      } catch {
+        storageUnavailable();
+        return;
+      }
+      if (entry === null) return;
+
+      let saved;
+      try {
+        saved = JSON.parse(entry);
+      } catch {
+        return;
+      }
+      if (saved?.baseline !== phase.baseline || !Array.isArray(saved.verified)) return;
+
+      const verified = new Set(saved.verified);
+      for (const check of phase.checks) check.checked = verified.has(check.name);
+      phase.blocker.checked = saved.blocked === true;
+      if (typeof saved.evidence === 'string') phase.evidence.value = saved.evidence.slice(0, phase.evidence.maxLength);
+    }
+
+    function save(phase) {
+      const saved = {
+        baseline: phase.baseline,
+        verified: phase.checks.filter(check => check.checked).map(check => check.name),
+        blocked: phase.blocker.checked,
+        evidence: phase.evidence.value,
+      };
+      try {
+        localStorage.setItem(phase.key, JSON.stringify(saved));
+      } catch {
+        storageUnavailable();
+      }
+    }
+
+    function statusFor(phase, verified) {
+      if (phase.blocker.checked) return ['blocked', 'Blocked'];
+      if (verified === phase.checks.length) return ['complete', 'Complete'];
+      if (verified > 0) return ['active', 'In progress'];
+      return ['planned', 'Planned'];
+    }
+
+    function updateProgress() {
+      let total = 0;
+      let verified = 0;
+      let complete = 0;
+      let blocked = 0;
+      for (const phase of phases) {
+        const completedChecks = phase.checks.filter(check => check.checked).length;
+        const [state, label] = statusFor(phase, completedChecks);
+        total += phase.checks.length;
+        verified += completedChecks;
+        if (state === 'complete') complete++;
+        if (state === 'blocked') blocked++;
+        phase.status.dataset.state = state;
+        phase.status.textContent = label;
+      }
+      meter.max = total;
+      meter.value = verified;
+      const heldSummary = heldCount ? ` · ${heldCount} on hold` : '';
+      const blockedSummary = blocked ? ` · ${blocked} blocked` : '';
+      summary.textContent = `${verified} of ${total} checks verified · ${complete} of ${phases.length} active phases complete${blockedSummary}${heldSummary}`;
+    }
+
+    for (const phase of phases) {
+      restore(phase);
+      phase.section.querySelector('.checklist').addEventListener('input', event => {
+        save(phase);
+        if (event.target !== phase.evidence) updateProgress();
+      });
+    }
+    updateProgress();
+
+    const copyButton = document.getElementById('copy-prompt');
+    const prompt = document.getElementById('prompt-text');
+    const copyStatus = document.getElementById('copy-status');
+    copyButton.hidden = false;
+    copyButton.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(prompt.textContent);
+        copyStatus.textContent = 'Prompt copied.';
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents(prompt);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        copyStatus.textContent = 'Prompt selected. Use your browser’s Copy command.';
+      }
+    });
+  </script>
+</body>
+</html>

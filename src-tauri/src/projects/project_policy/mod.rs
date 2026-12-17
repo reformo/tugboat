@@ -229,9 +229,7 @@ fn requested_egress(
     }
     let access = access.ok_or("Choose the network access to save.")?;
     let egress = access.egress(&crate::environment::preparation::allowed_hosts(settings))?;
-    if egress.public_internet()
-        && crate::projects::project_github_access::approved_policy(project).is_some()
-    {
+    if egress.public_internet() && project.has_github_access() {
         return Err("Revoke GitHub access before you allow all public internet access. The GitHub access policy denies other destinations.".into());
     }
     Ok(Some(egress))

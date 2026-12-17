@@ -15,6 +15,8 @@ import { initializeOperations, renderStopImpact, stopImpact, type StopImpact } f
 import { EnvironmentStopGate } from './projects/environment-stop';
 import { initializeNetworkActivity, type ActivityUpdate } from './projects/network-activity';
 import { initializeGatewayLogs } from './projects/gateway-logs';
+import { initializeDiagnostics } from './projects/diagnostics';
+import { initializeBrigfileReview } from './projects/brigfile-review';
 import { initializeProjectPreview } from './projects/project-preview';
 import { initializeProjectGitHubAccess } from './projects/project-github-access';
 import { initializeAgentSettings } from './projects/project-agent-settings';
@@ -103,6 +105,8 @@ let resetPolicyDetails = () => {};
 let resetBoundaryDetails = () => {};
 let resetOperationDetails = () => {};
 let resetGatewayLogs = () => {};
+let resetDiagnostics = () => {};
+let resetBrigfileReview = () => {};
 let resetProjectPreview = () => {};
 let resetGitHubAccess = () => {};
 let resetAgentSettings = () => {};
@@ -176,7 +180,7 @@ function resetProjectDetails(): void {
   element<HTMLFieldSetElement>('project-preference-fields').disabled = true;
   for (const id of ['project-name', 'project-cpus', 'project-memory']) element<HTMLInputElement>(id).value = '';
   for (const id of ['project-verification', 'project-network']) element<HTMLSelectElement>(id).value = '';
-  resetPolicyDetails(); resetBoundaryDetails(); resetOperationDetails(); resetGatewayLogs(); resetProjectPreview(); resetGitHubAccess(); resetAgentSettings();
+  resetPolicyDetails(); resetBoundaryDetails(); resetOperationDetails(); resetGatewayLogs(); resetDiagnostics(); resetBrigfileReview(); resetProjectPreview(); resetGitHubAccess(); resetAgentSettings();
   projectImageUpdate?.reset();
   finishProjectRecordRefresh();
 }
@@ -1482,7 +1486,7 @@ function renderProjectPreferences(value: ProjectPreferences, previous: ProjectPr
 }
 
 function projectPlanInputs(project: Project): string {
-  return JSON.stringify([project.path, project.profile, project.label, project.imageRef, project.network, project.options, project.policy, project.policyDetached, project.ownsBinding, project.preview, project.githubAccess]);
+  return JSON.stringify([project.path, project.profile, project.label, project.imageRef, project.network, project.options, project.policy, project.policyDetached, project.ownsBinding, project.preview, project.githubAccess, project.githubApiAccess]);
 }
 
 function finishPendingRecordPlanRefresh(): void {
@@ -2101,6 +2105,8 @@ projectImageUpdate = initializeProjectImageUpdate(
     if (sameProject(projectContext(), context)) await refreshSelectedProjectRecords();
   },
 );
+resetDiagnostics = initializeDiagnostics(projectContext);
+resetBrigfileReview = initializeBrigfileReview(projectContext);
 resetGatewayLogs = initializeGatewayLogs(() => {
   const project = appData.selectedProject;
   return project ? { ...projectContext()!, reference: project.profile + '@' + project.label } : null;

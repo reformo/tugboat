@@ -73,9 +73,11 @@ pub struct ProjectRecord {
     pub last_opened_at: Option<u64>,
     options: Option<ProjectOptions>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) preview: Option<super::project_preview::Approval>,
+    pub(super) preview: Option<super::project_preview::Approvals>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) github_access: Option<super::project_github_access::Grant>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) github_api_access: Option<super::project_github_access::Grant>,
     #[serde(default, skip_serializing_if = "Attribution::is_hidden")]
     pub(super) claude_attribution: Attribution,
     #[serde(default, skip_serializing_if = "PermissionMode::is_auto")]
@@ -106,6 +108,7 @@ impl From<Project> for ProjectRecord {
             options: project.options,
             preview: project.preview,
             github_access: project.github_access,
+            github_api_access: project.github_api_access,
             claude_attribution: project.claude_attribution,
             claude_permission_mode: project.claude_permission_mode,
             codex_boundary: project.codex_boundary,
@@ -161,6 +164,7 @@ impl ProjectRecord {
             removal: environment.removal.clone(),
             preview: self.preview.clone(),
             github_access: self.github_access.clone(),
+            github_api_access: self.github_api_access.clone(),
             claude_attribution: self.claude_attribution,
             claude_permission_mode: self.claude_permission_mode,
             codex_boundary: self.codex_boundary,
@@ -189,6 +193,7 @@ impl ProjectRecord {
         let mut proposed = Self::from(project);
         proposed.preview = self.preview.clone();
         proposed.github_access = self.github_access.clone();
+        proposed.github_api_access = self.github_api_access.clone();
         proposed.claude_attribution = self.claude_attribution;
         proposed.claude_permission_mode = self.claude_permission_mode;
         proposed.codex_boundary = self.codex_boundary;
@@ -200,12 +205,13 @@ impl ProjectRecord {
     }
 
     pub(super) fn validate(&self) -> Result<(), String> {
-        if let Some(grant) = &self.github_access {
-            grant.validate(&self.id)?;
-        }
-        if let Some(approval) = &self.preview {
-            self.project(&approval.environment_id, AgentKind::Codex)?;
-            approval.validate(&self.reference())?;
+        super::project_github_access::validate_grants(
+            &self.id,
+            self.github_access.as_ref(),
+            self.github_api_access.as_ref(),
+        )?;
+        if let Some(approvals) = &self.preview {
+            approvals.validate(&self.for_agent(AgentKind::Codex))?;
         }
         if !self
             .previous_guest_project_names

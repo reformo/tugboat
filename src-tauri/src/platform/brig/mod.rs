@@ -70,7 +70,7 @@ impl Brig {
         records: &std::path::Path,
     ) -> Result<Self, String> {
         let mut brig = self.for_project(project, &records.join("profiles"))?;
-        if project.github_access.is_some() {
+        if project.has_github_access() {
             brig.enable_host_keychain(records)?;
         }
         Ok(brig)
@@ -208,14 +208,14 @@ pub fn validate_plan(
         .as_ref()
         .ok_or("The project policy binding is missing.")?;
     let policies = checked_policy_bindings(plan, project)?;
-    let grant = crate::projects::project_github_access::approved_policy(project);
     if !policies.iter().any(|name| name == &policy.name) {
         return Err(MISSING_PROJECT_POLICY.into());
     }
     if data["noPolicy"] != false || !permitted_egress(&data["egress"], policy, policies) {
         return Err("Attach a network policy that denies access by default.".into());
     }
-    if grant.is_some_and(|grant| policies.len() != 2 || !policies.iter().any(|name| name == grant))
+    if crate::projects::project_github_access::approved_policies(project)
+        .any(|grant| !policies.iter().any(|name| name == grant))
     {
         return Err("The GitHub access policy is missing from the Brig plan.".into());
     }
@@ -240,16 +240,18 @@ pub(crate) fn checked_policy_bindings<'a>(
     let policies = plan["data"]["policies"]
         .as_array()
         .ok_or("The plan policy list is missing.")?;
-    let expected = [
-        project.policy.as_ref().map(|policy| policy.name.as_str()),
-        crate::projects::project_github_access::approved_policy(project),
-    ];
-    if policies.len() > expected.iter().flatten().count()
+    let expected: Vec<_> = project
+        .policy
+        .iter()
+        .map(|policy| policy.name.as_str())
+        .chain(crate::projects::project_github_access::approved_policies(
+            project,
+        ))
+        .collect();
+    if policies.len() > expected.len()
         || policies.iter().enumerate().any(|(index, name)| {
             policies[..index].contains(name)
-                || name
-                    .as_str()
-                    .is_none_or(|name| !expected.contains(&Some(name)))
+                || name.as_str().is_none_or(|name| !expected.contains(&name))
         })
     {
         return Err("Brig reports unexpected policies for this session. Review the policy bindings before retrying setup.".into());

@@ -15,6 +15,9 @@ const messages: Record<Status, string> = {
 
 export function initializeProjectGitHubAccess(current: () => ProjectContext | null): () => void {
   const section = document.querySelector<HTMLDetailsElement>('#project-github-access')!;
+  const permission = document.querySelector<HTMLSelectElement>('#github-permission')!;
+  const description = document.getElementById('github-scope')!;
+  const help = document.getElementById('project-github-token-help')!;
   const form = document.querySelector<HTMLFormElement>('#project-github-form')!;
   const repository = document.querySelector<HTMLInputElement>('#project-github-repository')!;
   const token = document.querySelector<HTMLInputElement>('#project-github-token')!;
@@ -29,6 +32,14 @@ export function initializeProjectGitHubAccess(current: () => ProjectContext | nu
   let busy = false;
 
   function render(): void {
+    const api = permission.value === 'api';
+    permission.disabled = busy;
+    description.textContent = api
+      ? 'Allow both agents to list and read issues and pull requests in one repository. The broker permits GET requests only.'
+      : 'Grant fetch and clone access to one repository. Tugboat saves the token in the Mac Keychain.';
+    help.textContent = api
+      ? 'Use a separate token with Issues and Pull requests read permission for this repository. Tugboat stores it in the Mac Keychain.'
+      : 'Use a token with Contents read permission for this repository.';
     const saved = latest?.repository != null;
     repository.readOnly = saved;
     repository.disabled = busy;
@@ -43,12 +54,13 @@ export function initializeProjectGitHubAccess(current: () => ProjectContext | nu
       save.textContent = saved ? 'Stop environment and replace token' : 'Stop environment and save access';
       return;
     }
-    save.textContent = saved ? 'Replace token' : 'Save fetch access';
+    save.textContent = saved ? 'Replace token' : api ? 'Save API read access' : 'Save fetch access';
   }
 
   async function request(action: 'read' | 'save' | 'revoke'): Promise<void> {
     const context = current();
     if (!context || busy || !section.open) return;
+    const access = permission.value;
     const selectedRepository = action === 'save' ? repository.value.trim() : null;
     const password = action === 'save' ? token.value : null;
     token.value = '';
@@ -64,7 +76,7 @@ export function initializeProjectGitHubAccess(current: () => ProjectContext | nu
         await invoke('stop_project', target);
         if (!active()) return;
       }
-      const result = await invoke<View>('project_github_access', { ...target, action, repository: selectedRepository, token: password });
+      const result = await invoke<View>('project_github_access', { ...target, access, action, repository: selectedRepository, token: password });
       if (!active()) return;
       if (result.projectId !== target.identifier || !Object.hasOwn(messages, result.status)) {
         throw new Error('The GitHub access result belongs to another project.');
@@ -72,6 +84,9 @@ export function initializeProjectGitHubAccess(current: () => ProjectContext | nu
       latest = result;
       if (result.repository || action === 'revoke') repository.value = result.repository ?? '';
       status.textContent = messages[result.status];
+      if (access === 'api' && result.status === 'saved') status.textContent = 'API read access is saved. GitHub token permissions are unverified.';
+      if (access === 'api' && result.status === 'none') status.textContent = 'No GitHub API read access is saved.';
+      if (access === 'api' && result.status === 'revoked-pending-cleanup') status.textContent = 'API read access is revoked. Retry to finish cleanup.';
     } catch (error) {
       if (active()) status.textContent = typeof error === 'string' ? error : 'Could not confirm the GitHub access change. Check access again.';
     } finally {
@@ -79,6 +94,11 @@ export function initializeProjectGitHubAccess(current: () => ProjectContext | nu
     }
   }
 
+  permission.addEventListener('change', () => {
+    latest = null;
+    form.reset();
+    void request('read');
+  });
   section.addEventListener('toggle', () => {
     if (section.open) { void request('read'); return; }
     revision++;
@@ -99,6 +119,7 @@ export function initializeProjectGitHubAccess(current: () => ProjectContext | nu
     busy = false;
     latest = null;
     section.open = false;
+    permission.value = 'fetch';
     form.reset();
     status.textContent = '';
     render();

@@ -15,7 +15,7 @@ mod state;
 pub(super) mod tests;
 pub(super) use runtime::verify_sandbox;
 pub use state::Mapping;
-pub(crate) use state::{validate_plan_ports, Approval};
+pub(crate) use state::{validate_plan_ports, Approval, Approvals};
 use state::{Observed, Phase};
 
 #[derive(Clone, Copy, Deserialize)]
@@ -29,7 +29,6 @@ pub enum Action {
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 enum Status {
-    Closed,
     Publishing,
     GuestStopped,
     MappingUnavailable,
@@ -42,8 +41,13 @@ enum Status {
 #[serde(rename_all = "camelCase")]
 pub struct View {
     project_id: String,
+    previews: Vec<Preview>,
+}
+
+#[derive(Debug, Serialize)]
+struct Preview {
     status: Status,
-    mapping: Option<Mapping>,
+    mapping: Mapping,
 }
 
 #[tauri::command]
@@ -86,12 +90,7 @@ fn with_project<T>(
     let _registry = storage::lock(&file)?;
     let mut registry = Registry::load(&file)?;
     storage::data_location::validate_project_records(app, &registry)?;
-    let selected = registry.environment(identifier, environment_id)?;
-    selected.require_active()?;
-    let target = match &selected.preview {
-        Some(approval) => registry.environment(identifier, &approval.environment_id)?,
-        None => selected,
-    };
+    let target = registry.environment(identifier, environment_id)?;
     let _operation = environment::EnvironmentOperation::begin(identifier, &target.environment_id)?;
     target.require_active()?;
     target.check_path()?;
@@ -109,28 +108,20 @@ fn change(
     action: Action,
     mapping: Option<Mapping>,
 ) -> Result<View, String> {
-    let mut approval = project.preview.clone();
-    let inspect = |mapping| runtime::inspect(brig, project, settings, mapping);
-    let mut snapshot = inspect(approval.as_ref().map(|value| value.mapping))?;
+    let mut approvals = project.preview.clone().unwrap_or_default();
+    let inspect = |items: &Approvals| runtime::inspect(brig, project, settings, items);
+    let mut snapshot = inspect(&approvals)?;
     match action {
         Action::Read => {}
         Action::Publish => {
             let mapping = mapping.ok_or("Choose host and guest ports first.")?;
             mapping.validate()?;
             snapshot.require_publishable()?;
-            if approval
-                .as_ref()
-                .is_some_and(|value| value.mapping != mapping || value.phase == Phase::Closing)
-            {
-                return Err(
-                    "Close the existing local preview before publishing another port.".into(),
-                );
-            }
-            if snapshot.ports == Observed::Absent {
-                reserve(registry, file, project, mapping, &mut approval)?;
+            if reserve(registry, project, mapping, &mut approvals, &snapshot)? {
+                save(registry, file, &project.id, &approvals)?;
                 runtime::publish(brig, project, mapping)?;
-                snapshot = inspect(Some(mapping))?;
-                if snapshot.ports == Observed::Absent {
+                snapshot = inspect(&approvals)?;
+                if !snapshot.ports.contains_key(&mapping.host_port) {
                     return Err(
                         "Brig did not confirm the preview port. Retry the publication.".into(),
                     );
@@ -138,92 +129,112 @@ fn change(
             }
         }
         Action::Close => {
-            if let Some(value) = approval.as_mut() {
-                value.phase = Phase::Closing;
-                let mapping = value.mapping;
-                save(registry, file, &project.id, approval.clone())?;
-                if snapshot.ports != Observed::Absent {
-                    runtime::unpublish(brig, project, mapping)?;
-                    snapshot = inspect(Some(mapping))?;
-                    if snapshot.ports != Observed::Absent {
-                        return Err("Brig still reports the preview port. Retry closing it.".into());
-                    }
+            let mapping = mapping.ok_or("Select the preview to close.")?;
+            let approval = approvals
+                .0
+                .iter_mut()
+                .find(|item| item.mapping == mapping)
+                .ok_or("The approved preview has changed. Check it again.")?;
+            approval.phase = Phase::Closing;
+            save(registry, file, &project.id, &approvals)?;
+            if snapshot.ports.contains_key(&mapping.host_port) {
+                runtime::unpublish(brig, project, mapping)?;
+                snapshot = inspect(&approvals)?;
+                if snapshot.ports.contains_key(&mapping.host_port) {
+                    return Err("Brig still reports the preview port. Retry closing it.".into());
                 }
             }
         }
     }
-    let reconciled = reconcile(approval, snapshot.ports);
-    if registry.record(&project.id)?.preview.as_ref() != reconciled.as_ref() {
-        save(registry, file, &project.id, reconciled.clone())?;
+    reconcile(&mut approvals, &snapshot);
+    if registry.record(&project.id)?.preview.as_ref() != saved(&approvals) {
+        save(registry, file, &project.id, &approvals)?;
     }
-    Ok(view(project, reconciled.as_ref(), snapshot))
+    let previews = approvals
+        .0
+        .iter()
+        .map(|approval| view(approval, &snapshot))
+        .collect();
+    Ok(View {
+        project_id: project.id.clone(),
+        previews,
+    })
 }
 
 fn reserve(
-    registry: &mut Registry,
-    file: &Path,
+    registry: &Registry,
     project: &Project,
     mapping: Mapping,
-    approval: &mut Option<Approval>,
-) -> Result<(), String> {
+    approvals: &mut Approvals,
+    snapshot: &runtime::Snapshot,
+) -> Result<bool, String> {
     if registry.projects.iter().any(|sibling| {
         sibling.id != project.id
             && sibling
                 .preview
                 .as_ref()
-                .is_some_and(|value| value.mapping.host_port == mapping.host_port)
+                .is_some_and(|ports| ports.find(mapping.host_port).is_some())
     }) {
         return Err("The Mac port is approved for another project.".into());
     }
+    if let Some(item) = approvals.find(mapping.host_port) {
+        if item.mapping != mapping || item.phase == Phase::Closing {
+            return Err("Close the existing preview on this Mac port first.".into());
+        }
+        if snapshot.ports.contains_key(&mapping.host_port) {
+            return Ok(false);
+        }
+    }
     runtime::require_free_port(mapping)?;
-    *approval = Some(Approval::new(project, mapping));
-    save(registry, file, &project.id, approval.clone())
+    approvals.0.retain(|item| item.mapping != mapping);
+    approvals.0.push(Approval::new(project, mapping));
+    Ok(true)
 }
 
-fn reconcile(mut approval: Option<Approval>, observed: Observed) -> Option<Approval> {
-    match approval.as_mut() {
-        Some(value) if value.phase == Phase::Closing && observed == Observed::Absent => None,
-        Some(value) if value.phase == Phase::Publishing && observed != Observed::Absent => {
-            value.phase = Phase::Published;
-            approval
+fn reconcile(approvals: &mut Approvals, snapshot: &runtime::Snapshot) {
+    approvals.0.retain_mut(|item| {
+        let present = snapshot.ports.contains_key(&item.mapping.host_port);
+        if present && item.phase == Phase::Publishing {
+            item.phase = Phase::Published;
         }
-        _ => approval,
-    }
+        present || item.phase != Phase::Closing
+    });
+}
+
+fn saved(approvals: &Approvals) -> Option<&Approvals> {
+    (!approvals.0.is_empty()).then_some(approvals)
 }
 
 fn save(
     registry: &mut Registry,
     file: &Path,
     project: &str,
-    approval: Option<Approval>,
+    approvals: &Approvals,
 ) -> Result<(), String> {
     registry
         .projects
         .iter_mut()
         .find(|record| record.id == project)
         .ok_or("Project not found.")?
-        .preview = approval;
+        .preview = saved(approvals).cloned();
     registry.validate()?;
     storage::write(file, registry)
 }
 
-fn view(project: &Project, approval: Option<&Approval>, snapshot: runtime::Snapshot) -> View {
-    let status = match approval {
-        None => Status::Closed,
-        Some(value) if value.phase == Phase::Closing => Status::Closing,
-        Some(value) if value.phase == Phase::Publishing => Status::Publishing,
-        Some(_) if snapshot.ports == Observed::Recorded && !snapshot.running => {
+fn view(approval: &Approval, snapshot: &runtime::Snapshot) -> Preview {
+    let mapping = approval.mapping;
+    let observed = snapshot.ports.get(&mapping.host_port);
+    let status = match approval.phase {
+        Phase::Closing => Status::Closing,
+        Phase::Publishing => Status::Publishing,
+        Phase::Published if observed == Some(&Observed::Recorded) && !snapshot.running => {
             Status::GuestStopped
         }
-        Some(_) if snapshot.ports != Observed::Live => Status::MappingUnavailable,
-        Some(value) if runtime::server_responds(value.mapping) => Status::Ready,
-        Some(_) => Status::WaitingForServer,
+        Phase::Published if observed != Some(&Observed::Live) => Status::MappingUnavailable,
+        Phase::Published if runtime::server_responds(mapping) => Status::Ready,
+        Phase::Published => Status::WaitingForServer,
     };
-    View {
-        project_id: project.id.clone(),
-        status,
-        mapping: approval.map(|value| value.mapping),
-    }
+    Preview { status, mapping }
 }
 
 #[tauri::command]
@@ -263,16 +274,16 @@ fn open_verified(
     launch: impl FnOnce(Mapping) -> Result<(), String>,
 ) -> Result<(), String> {
     mapping.validate()?;
-    if !project
-        .preview
-        .as_ref()
+    let approvals = project.preview.as_ref().ok_or("The preview is closed.")?;
+    if !approvals
+        .find(mapping.host_port)
         .is_some_and(|approval| approval.phase == Phase::Published && approval.mapping == mapping)
     {
         return Err("The approved preview has changed. Check it again.".into());
     }
-    let snapshot = runtime::inspect(brig, project, settings, Some(mapping))?;
+    let snapshot = runtime::inspect(brig, project, settings, approvals)?;
     snapshot.require_publishable()?;
-    if snapshot.ports != Observed::Live {
+    if snapshot.ports.get(&mapping.host_port) != Some(&Observed::Live) {
         return Err(
             "The approved port is unavailable. Check the project environment and retry.".into(),
         );

@@ -22,13 +22,14 @@ try {
   } }));
   const result = await runAcceptanceProcess(join(goWorkspace, 'go/bin/go'), [
     'test', '-mod=readonly', '-count=1', '-overlay', overlay,
-    '-run', '^TestTugboatProjectFetchGrant$', '-v', './internal/broker',
+    '-run', '^TestTugboatProject(Fetch|API)Grant$', '-v', './internal/broker',
   ], {
     cwd: source, timeout: 120_000,
     env: {
       HOME: scratch, TMPDIR: scratch, PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
       GOCACHE: join(scratch, 'go-cache'), GOMODCACHE: join(goWorkspace, 'go-path/pkg/mod'),
       CGO_ENABLED: '0', GOTOOLCHAIN: 'local', GOPROXY: 'off', GOSUMDB: 'off',
+      TUGBOAT_API_GRANT_FIXTURE: join(workspace, `tests/fixtures/brig/${pin.version}/github-api-policy.json`),
       TUGBOAT_FETCH_GRANT_FIXTURE: join(workspace, `tests/fixtures/brig/${pin.version}/github-fetch-policy.yaml`),
     },
   });

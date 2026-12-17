@@ -32,7 +32,7 @@
         <li><a href="#network-activity">Network activity</a></li>
         <li><a href="#sessions">Chats and terminals</a></li>
         <li><a href="#settings">Resources and network access</a></li>
-        <li><a href="#github-access">GitHub fetch access</a></li>
+        <li><a href="#github-access">GitHub access</a></li>
         <li><a href="#claude-attribution">Claude Code attribution</a></li>
         <li><a href="#preview">Local web preview</a></li>
         <li><a href="#existing-project-reset">Projects from older versions</a></li>
@@ -101,6 +101,7 @@
         <li>Open <strong>Configuration → General</strong> to change the name, resources, and network mode. Tugboat checks the resulting plan and applies the saved settings.</li>
         <li>Use <strong>Refresh plan</strong> after an external change. Use <strong>Prepare environment</strong> to start the guest directly from these settings.</li>
       </ol>
+      <p>If the project root contains a <code>Brigfile</code>, select <strong>Review Brigfile</strong> in Overview. Select a target to inspect its profile, image, resources, mounts, network, policies and routes. A refused target shows Brig’s reason. This read-only review leaves the project’s registration and running guest in place.</p>
       <p>On later visits, Tugboat shows saved history while it checks the environment. Tugboat starts a stopped guest automatically and reuses a verified running guest. Select <strong>New Chat</strong> during startup to open the chosen agent as soon as that agent is ready.</p>
       <p>Open the guest terminal as soon as the environment is ready. At each guest start, the Mac checks Codex CLI and Claude Code for stable releases. Open <strong>Project settings → Environment → Operations</strong> to see each agent’s active version and update result. Opening another chat or reconnecting to the running guest uses the same results.</p>
       <p>After a Mac restart, macOS can give the same disk a new device number. Tugboat checks the guest home and active installation before it updates the installation record automatically.</p>
@@ -235,16 +236,38 @@
     </section>
 
     <section id="github-access">
-      <h2>Grant GitHub fetch access</h2>
+      <h2>Grant GitHub access</h2>
+      <p>Choose a permission for both agents. Each permission has its own repository, token and revoke action. Use <strong>Access allowed by policy</strong> and attach the project policy. Revoke both grants before you allow all public internet access.</p>
+      <h3>Fetch or clone a repository</h3>
       <ol>
         <li>Open <strong>Project settings → Connections → GitHub</strong>.</li>
-        <li>Enter the repository as <code>owner/repository</code>. Enter a GitHub token with <strong>Contents</strong> read permission for that repository.</li>
+        <li>Select <strong>Repository fetch access</strong>. Enter the repository as <code>owner/repository</code>. Enter a GitHub token with <strong>Contents</strong> read permission for that repository.</li>
         <li>Select <strong>Save fetch access</strong>. If the environment is running, select <strong>Stop environment and save access</strong>. Stopping ends project terminals and preserves saved chats.</li>
         <li>Prepare the environment again. Both agents can fetch through the project grant. Check the token's repository selection and Contents permission if GitHub refuses a fetch.</li>
         <li>Select <strong>Replace token</strong> to change the token. Select <strong>Revoke access</strong> to remove the project's grant.</li>
       </ol>
       <p>Tugboat clears the input field after you submit it. Brig uses the Mac Keychain to store the token and issues a scoped session token to the guest. Use <strong>Check access</strong> after a Keychain prompt or an interrupted change. The saved status confirms the local grant. It shows GitHub fetch permission as unverified.</p>
-      <p>The grant allows fetch and clone of the saved repository only. <code>git push</code>, the GitHub API, and the <code>gh</code> command do not work through it. Guest Git sends <code>https://github.com/</code> and <code>git@github.com:</code> addresses through the grant, so agents can use the normal remote. The GitHub access policy denies other destinations, so revoke the grant before you turn on all public internet access. Expand <strong>GitHub access guide</strong> below the controls for setup and recovery steps.</p>
+      <p>The grant allows fetch and clone of the saved repository only. <code>git push</code>, the GitHub API, and the <code>gh</code> command do not work through it. Guest Git sends <code>https://github.com/</code> and <code>git@github.com:</code> addresses through the grant, so agents can use the normal remote. Expand <strong>GitHub access guide</strong> below the controls for setup and recovery steps.</p>
+      <h3>Read issues and pull requests</h3>
+      <ol>
+        <li>Open <strong>Project settings → Connections → GitHub</strong>. Select <strong>GitHub API read access</strong>.</li>
+        <li>Enter <code>owner/repository</code>. Use a separate token with read access to <strong>Issues</strong> and <strong>Pull requests</strong> for that repository.</li>
+        <li>Select <strong>Save API read access</strong>. If the guest is running, select <strong>Stop environment and save access</strong>. Prepare the environment again.</li>
+        <li>Open the guest terminal. Replace <code>owner/repository</code> in this example with the exact saved name. The default guest includes Python 3.</li>
+      </ol>
+      <pre><code>python3 -I - &lt;&lt;'PY'
+import http.client, os
+client = http.client.HTTPSConnection("github-api.brig.internal", timeout=15)
+client.request("GET", "/api/v3/repos/owner/repository/issues", headers={
+    "Authorization": "token " + os.environ["GH_ENTERPRISE_TOKEN"],
+    "User-Agent": "Tugboat"
+})
+response = client.getresponse()
+print(response.status, response.read().decode())
+client.close()
+PY</code></pre>
+      <p>Use <code>pulls</code> instead of <code>issues</code> to list pull requests. Append a number, such as <code>/42</code>, to read one item. If you installed GitHub CLI, you can use <code>gh api repos/owner/repository/issues</code>. The broker denies writes, GraphQL and other paths.</p>
+      <p><strong>Check access</strong> checks the local grant. GitHub checks the token permissions when you send a request. Revocation ends the current broker session. Start a new guest command to use the remaining grant.</p>
     </section>
 
     <section id="claude-attribution">
@@ -263,9 +286,9 @@
       <ol>
         <li>Prepare the project environment. Start the web server in the guest.</li>
         <li>Open <strong>Project settings → Connections → Web preview</strong>. Enter a free Mac port and the guest web server port.</li>
-        <li>Select <strong>Publish preview</strong>. The project can publish one TCP port at <code>127.0.0.1</code>.</li>
+        <li>Select <strong>Publish preview</strong>. Repeat for each service with a different Mac port at <code>127.0.0.1</code>.</li>
         <li>Select <strong>Open in browser</strong> when the server is ready. Select <strong>Check preview</strong> to check the server or an interrupted change again.</li>
-        <li>Select <strong>Close preview</strong> to remove the mapping. Do this before selecting different ports.</li>
+        <li>Select <strong>Close preview</strong> beside a service to remove its mapping. The other services stay available.</li>
       </ol>
       <p>Brig keeps the approved mapping when the project environment stops. It restores the mapping at startup unless you closed the preview.</p>
       <p>Use the preview to look at a development server that an agent started in the guest, to check a user interface change in your Mac browser, or to call a guest HTTP API from a Mac tool. Only this Mac can open it. <strong>Check preview</strong> expects a plain HTTP response. If the server does not respond, make sure that it uses the guest port, and start it on <code>0.0.0.0</code> if it listens only on <code>localhost</code>. Expand <strong>Web preview guide</strong> below the controls for setup and recovery steps.</p>
@@ -321,6 +344,8 @@
       </ol>
       <p>Tugboat checks for a test command at the project root. It tries a configured npm test script, a Composer test script, a Cargo project, then a pytest configuration. The first match runs. A monorepo can have its test configuration in a subfolder. Use <strong>Guest terminal</strong> and run the project’s documented command there if detection finds no test. Guest tests operate on the shared files and need their own tools and dependencies.</p>
       <p>For an environment problem, choose <strong>Brig doctor</strong> to check its profile. Choose <strong>Session info</strong> to verify the session target. <strong>Policy bindings</strong> shows the policies attached to it. <strong>Guest logs</strong> opens up to 100 recent lines for that session. These results also appear under <strong>Terminals</strong>.</p>
+      <p>Select <strong>Review last boot</strong> to see the last recorded image, verification result, boot assets, and policy digests. Overview shows the current plan. The boot record can predate a policy change. A partial report identifies unavailable gateway data.</p>
+      <p>Review the session reference and gateway events. Select <strong>Export support report…</strong> to save the displayed text on your Mac. Cancelling the file dialog keeps the preview open.</p>
       <p>Choose <strong>Gateway logs</strong> to see the selected environment's latest 100 project gateway lines. The view shows recognized events and hides free-form details. Choose <strong>Copy gateway logs</strong> to copy the displayed text. The view reports an empty log, an unavailable log, or Offline mode. Brig removes the project gateway log when its gateway stops. Open <strong>Network activity</strong> in the project’s workspace status bar to read saved connection history.</p>
     </section>
 

@@ -1,6 +1,6 @@
 use super::{
     settings,
-    state::{self, Mapping, Observed},
+    state::{Approvals, Mapping, Observed},
     Brig, Project,
 };
 use crate::platform::command;
@@ -12,7 +12,7 @@ use std::{
 };
 
 pub(super) struct Snapshot {
-    pub(super) ports: Observed,
+    pub(super) ports: std::collections::BTreeMap<u16, Observed>,
     pub(super) running: bool,
     present: bool,
     isolated: bool,
@@ -36,7 +36,7 @@ pub(super) fn inspect(
     brig: &Brig,
     project: &Project,
     settings: &settings::Settings,
-    approval: Option<Mapping>,
+    approvals: &Approvals,
 ) -> Result<Snapshot, String> {
     let plan = brig
         .plan(project, settings)
@@ -60,15 +60,16 @@ pub(super) fn inspect(
         .filter(|name| !name.is_empty())
         .ok_or("The Brig plan is missing its sandbox name.")?;
     let paths = crate::platform::brig::PlanPaths::from_plan(&plan)?;
-    let planned = state::planned(&data["ports"], approval)?;
+    let planned = approvals.planned(&data["ports"])?;
     let running = verify_sandbox(brig, project, sandbox, &paths.host_home)?;
     let report = brig
         .json(&args(project, "ls"), "Ports", Some(&project.path))
         .map_err(|_| {
             "Could not read the project's Brig port list. Check the environment and retry."
         })?;
-    let ports = state::observed(&report["data"], sandbox, approval)?;
-    if planned != (ports != Observed::Absent) || (ports == Observed::Live && running != Some(true))
+    let ports = approvals.observed(&report["data"], sandbox)?;
+    if !planned.iter().eq(ports.keys())
+        || (ports.values().any(|state| *state == Observed::Live) && running != Some(true))
     {
         return Err("Brig's plan and the current preview state disagree. Review the session before continuing.".into());
     }

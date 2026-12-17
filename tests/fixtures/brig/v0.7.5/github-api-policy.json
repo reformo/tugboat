@@ -1,0 +1,79 @@
+{
+  "apiVersion": "brig.sh/v1alpha1",
+  "kind": "Policy",
+  "metadata": {
+    "name": "api-fixture"
+  },
+  "spec": {
+    "egress": {
+      "default": "deny",
+      "deny": [
+        {
+          "host": "api.github.com"
+        }
+      ]
+    },
+    "routes": [
+      {
+        "name": "github-api",
+        "preset": "github-api",
+        "credential": {
+          "secretRef": {
+            "name": "api-fixture"
+          }
+        },
+        "request": {
+          "allow": {
+            "methods": [
+              "GET"
+            ],
+            "paths": [
+              "/api/v3/repos/demo/private/issues",
+              "/api/v3/repos/demo/private/issues/[0-9]",
+              "/api/v3/repos/demo/private/issues/[0-9][0-9]",
+              "/api/v3/repos/demo/private/issues/[0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/issues/[0-9][0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/issues/[0-9][0-9][0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/issues/[0-9][0-9][0-9][0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/issues/[0-9][0-9][0-9][0-9][0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/issues/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/issues/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/issues/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/issues/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/issues/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/issues/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/issues/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/issues/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/issues/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/issues/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/issues/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/issues/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/issues/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/pulls",
+              "/api/v3/repos/demo/private/pulls/[0-9]",
+              "/api/v3/repos/demo/private/pulls/[0-9][0-9]",
+              "/api/v3/repos/demo/private/pulls/[0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/pulls/[0-9][0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/pulls/[0-9][0-9][0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/pulls/[0-9][0-9][0-9][0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/pulls/[0-9][0-9][0-9][0-9][0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/pulls/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/pulls/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/pulls/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/pulls/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/pulls/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/pulls/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/pulls/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/pulls/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/pulls/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/pulls/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/pulls/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/pulls/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]",
+              "/api/v3/repos/demo/private/pulls/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]"
+            ]
+          }
+        }
+      }
+    ]
+  }
+}
